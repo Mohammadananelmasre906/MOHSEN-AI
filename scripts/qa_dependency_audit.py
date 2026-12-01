@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     extras = project["project"]["optional-dependencies"]
-    requirements = sorted(set(extras.get("core", []) + extras.get("admin", [])))
+    requirements = sorted(set(extras.get("core", []) + extras.get("admin", []) + extras.get("training", [])))
     if not requirements:
         raise RuntimeError("Core/Admin runtime dependencies were not found in pyproject.toml")
 
@@ -27,14 +27,15 @@ def main() -> int:
                 "--strict",
                 "-r",
                 str(requirement_file),
+                "--extra-index-url",
+                "https://download.pytorch.org/whl/cpu",
             ],
             cwd=ROOT,
             check=True,
         )
 
     print(
-        "Dependency audit passed for the Core/Admin runtime extras declared in pyproject.toml. "
-        "The optional training extra is outside this scan."
+        "Dependency audit passed for the Core/Admin and optional training extras declared in pyproject.toml."
     )
     return 0
 
