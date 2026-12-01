@@ -26,7 +26,6 @@ def _connect(path: Path | None = None) -> sqlite3.Connection:
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA busy_timeout=15000")
     connection.execute("PRAGMA foreign_keys=ON")
-    connection.execute("PRAGMA journal_mode=WAL")
     return connection
 
 
@@ -85,6 +84,7 @@ def _write_event(
 def initialize() -> None:
     """Create the current schema and apply additive SQLite migrations."""
     with _db() as db:
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS tasks (
