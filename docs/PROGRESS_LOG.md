@@ -20,10 +20,11 @@ This file is the durable handoff point for scheduled development runs.
 - Free-form model generation remains disabled; no pretrained or trained model is included.
 
 - Implementation commit: 3e0a64e41ba841e7559652298568685dc9581025.
+- SQLite connection refinement: 9a48212057547622fe9caaa99d21168ee39f0b76.
 
 ## Verification status
 
-- Automated GitHub Actions result: pending pull-request run.
+- Automated GitHub Actions: passed on the PR commit (run 46591350327) and the latest branch head (run 46591411819); dependency installation and the complete pytest suite succeeded.
 - Local owner-machine verification: not performed in this cloud run.
 - Do not call the Core beta release-ready until the PR workflow passes and the owner completes the Windows startup/API smoke test.
 
