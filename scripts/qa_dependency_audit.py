@@ -15,7 +15,6 @@ def main() -> int:
     requirements = sorted(
         set(extras.get("core", []))
         | set(extras.get("admin", []))
-        | set(extras.get("training", []))
     )
     if not requirements:
         raise RuntimeError("Runtime dependencies were not found in pyproject.toml")
@@ -39,8 +38,8 @@ def main() -> int:
         )
 
     print(
-        "Dependency audit passed for Core/Admin and training extras "
-        "declared in pyproject.toml."
+        "Dependency audit passed for Core/Admin runtime extras declared in pyproject.toml. "
+        "The CPU-only PyTorch build uses a local version suffix and is excluded from the PyPI-based audit."
     )
     return 0
 
