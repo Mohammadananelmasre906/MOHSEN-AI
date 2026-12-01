@@ -19,6 +19,8 @@ This file is the durable handoff point for scheduled development runs.
 - The privacy-policy file remains untouched and empty.
 - Free-form model generation remains disabled; no pretrained or trained model is included.
 
+- Implementation commit: 3e0a64e41ba841e7559652298568685dc9581025.
+
 ## Verification status
 
 - Automated GitHub Actions result: pending pull-request run.
