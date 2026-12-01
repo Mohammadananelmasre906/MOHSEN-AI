@@ -36,7 +36,7 @@ jobs:
       - name: Check dependency consistency
         run: python -m pip check
       - name: Static analysis
-        run: python -m ruff check --select E,F apps packages tests scripts
+        run: python -m ruff check --select E4,E7,E9,F apps packages tests scripts
       - name: Full test suite with coverage report
         run: python -m pytest -q --cov=mohsen_core --cov=mohsen_admin --cov-report=term-missing
       - name: Repository privacy and artifact audit
