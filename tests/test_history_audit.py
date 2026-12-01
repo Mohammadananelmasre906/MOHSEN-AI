@@ -12,12 +12,12 @@ def test_private_artifact_paths_are_rejected():
 
 
 def test_known_secret_patterns_are_rejected():
-    assert "possible credential/private-key material" in inspect_blob("config.txt", b"ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890")
+    assert "possible credential/private-key material" in inspect_blob("config.txt", ("ghp_" + "A" * 32).encode())
 
 
 def test_personal_contact_patterns_are_rejected():
     assert "possible personal email address" not in inspect_blob("notes.txt", b"contact person@example.org")
-    assert "possible personal email address" in inspect_blob("notes.txt", b"contact person@private-domain.test")
+    assert "possible personal email address" in inspect_blob("notes.txt", ("contact " + "person@" + "private-domain.test").encode())
 
 
 def test_privacy_policy_must_remain_empty():
