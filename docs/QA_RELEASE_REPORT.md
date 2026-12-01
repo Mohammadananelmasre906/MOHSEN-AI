@@ -2,78 +2,107 @@
 
 **Report date:** 2026-12-01  
 **Release target:** 2026-12-04  
+**Validated code commit:** `87fd2dd8d9cfb245567eb53f520ae8880b103c01`  
 **QA branch:** `automation/qa-release`  
-**Base:** `develop` at `5eb519ffe2d54de6f454905b8d8d9de63cf229c4`  
+**Develop base included in QA branch:** `190109c9aae94df33283abd769dd1aef07b26c66`  
 **Stable branch:** `main` at `986736ce4b92f7a050cbcdd6ae84237056eb2e9c` (not modified)
 
 ## Repository and branch inspection
 
-The repository currently contains these branches:
+The repository is public. The inspected branch heads were:
 
 - `main`: `986736ce4b92f7a050cbcdd6ae84237056eb2e9c`
-- `develop`: `5eb519ffe2d54de6f454905b8d8d9de63cf229c4`
+- `develop`: `190109c9aae94df33283abd769dd1aef07b26c66`
 - `automation/core-runtime`: `2502aca010bb4e8b3381b574c0dac0dd29f05a90`
-- `automation/model-lab`: `1ab5bf657ad2907a0f0fb862eddfd8240d6955d1`
+- `automation/model-lab`: `1ab5bf657ad2907a0f0fb862eddfd8240d6955d1` (merged PR branch)
+- `automation/qa-release`: `87fd2dd8d9cfb245567eb53f520ae8880b103c01`
 
-Open pull requests were inspected before QA work:
+Branch-protection status was false for every listed branch, including `main`. `main` and `develop` have diverged: develop is 23 commits ahead of main, while main has 2 commits not in develop. No main history was changed.
 
-| PR | Head SHA | Existing CI | QA status |
-|---|---|---|---|
-| [#1 Core runtime](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/1) | `2502aca010bb4e8b3381b574c0dac0dd29f05a90` | Run `46591535392`: 17 passed, 1 warning | Restore/database concurrency finding posted in PR conversation; do not merge until addressed and retested |
-| [#2 Model lab](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/2) | `1ab5bf657ad2907a0f0fb862eddfd8240d6955d1` | Run `46663357099`: 26 passed, 1 warning | CI passed; prototype remains experimental and is not connected to Core chat |
+### Pull-request review and integration
 
-Both PRs target the same `develop` base SHA above. Their branches were not modified or merged. The combined status endpoint returned no status entries for the `develop` head itself, and no workflow run was associated with that exact commit.
+| PR | Head / merge SHA | Result |
+|---|---|---|
+| [#1 Core runtime](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/1) | Head `2502aca010bb4e8b3381b574c0dac0dd29f05a90` | Still open. Existing CI run `46591535392`: 17 passed, 1 warning. QA finding posted: backup restore races the live SQLite/reminder runtime; do not merge until coordinated restore and concurrency/Windows regression tests are added |
+| [#2 Model lab](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/2) | Merge commit `190109c9aae94df33283abd769dd1aef07b26c66` | Reviewed and merged into develop. Existing CI run `46663357099`: 26 passed, 1 warning |
+| [#3 QA gates](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/3) | Validated code head `87fd2dd8d9cfb245567eb53f520ae8880b103c01` | QA matrix passed; PR is ready for review and remains unmerged |
 
-## Checks already verified
+PR #2 adds an optional local training/model-lab CLI. It is not wired into Core free-form chat, starts from random weights, and does not make MOHSEN a trained conversational assistant.
 
-- PR #1: dependency installation and the existing pytest workflow passed on Python 3.12; 17 tests passed.
-- PR #2: dependency installation, CPU-only PyTorch installation, and the existing pytest workflow passed on Python 3.12; 26 tests passed, including model/tokenizer/training tests.
-- Both existing test runs emitted a Starlette/httpx TestClient deprecation warning. This is non-fatal but should be resolved before a stable release.
-- The existing workflow runs pytest only. It does not run Ruff, measure coverage, build/install a wheel or sdist, audit dependency vulnerabilities, or launch both services as real processes.
-- The existing setup guide uses PowerShell commands and requires the owner to create a real `.env`; it correctly instructs users to keep that file private and bind both services to `127.0.0.1`.
+## QA validation results
 
-## New QA gates on this branch
+The dedicated `qa-release` workflow passed on the PR merge ref and branch push:
 
-The dedicated QA workflow adds:
+- [QA push run `46706012444`](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706012444): success.
+- [QA pull-request run `46706023980`](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706023980): success.
+- [Full tests push run `46706012440`](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706012440): success, 31 passed.
+- [Full tests pull-request run `46706024002`](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706024002): success, 31 passed.
 
-1. Python 3.11 and 3.12 on Ubuntu and Windows CI.
-2. Ruff static analysis.
-3. Full pytest with a coverage report (informational; no threshold is claimed yet).
-4. Tracked-file audit for real `.env` files, common credential patterns, personal contact details, datasets, model checkpoints, and the owner-managed privacy file.
-5. Real Uvicorn process startup and Core/Admin HTTP integration smoke checks.
-6. Source distribution and wheel build, clean virtual-environment installation, import checks, and `pip check`.
-7. A `pip-audit` dependency vulnerability scan.
+All four validation combinations passed: Ubuntu and Windows, Python 3.11 and 3.12. Each ran the 31-test suite with CPU-only PyTorch, Ruff, dependency consistency, repository audit, real-process Core/Admin smoke, and wheel/sdist packaging checks.
 
-The first QA workflow run is pending. No result is claimed here until GitHub Actions completes.
+| Check | Result |
+|---|---|
+| Ruff correctness/static checks | Passed |
+| Pytest | 31 passed on each matrix combination; one non-fatal Starlette/httpx deprecation warning |
+| `pip check` | Passed |
+| `pip-audit` | No known vulnerabilities found in declared Core/Admin runtime dependencies |
+| CPU-only PyTorch install | Installed and exercised by model tests on Ubuntu and Windows |
+| Repository privacy/artifact audit | Passed: 48 tracked files inspected |
+| Real Uvicorn startup | Core and Admin both started successfully on loopback |
+| API integration | Auth rejection, task/note create/list/search, supported command proxy, and honest `503 model_not_ready` response passed |
+| Packaging | sdist and wheel built; wheel installed in a clean venv with Core/Admin imports passing |
 
-## Security and privacy boundaries
+The CPU-only PyTorch wheel carries a local version suffix that the PyPI-based `pip-audit` service cannot resolve. It was therefore excluded from the vulnerability scan, but it was installed and exercised by the test matrix. Do not interpret the audit as a vulnerability assessment of that custom PyTorch build.
 
-- `سياسة الخصوصية.txt` is empty at the inspected `develop` baseline (zero bytes) and remains owner-managed. This work does not populate it.
-- `.env.example` contains a placeholder, not a real credential. `.gitignore` excludes `.env`, other `.env.*` files except `.env.example`, database files, datasets, checkpoints, and weights.
-- The repository-content audit is heuristic. It cannot prove that Git history, commit metadata, GitHub settings, or every possible secret format is clean.
-- Admin browser routes currently have no login/session gate. Keep Admin and Core bound to loopback only; do not expose them to a LAN or public network.
-- Backups in PR #1 are documented as local and unencrypted, with no retention control. Restore concurrency is a release blocker until safely coordinated with the live scheduler/database.
-- No pretrained weights or owner dataset are required for this beta. The model-lab code is randomly initialized research code, not a trained conversational assistant.
+### Coverage and remaining test gaps
 
-## Release gate and remaining work
+Coverage is informational; no minimum threshold is enforced. On the Linux Python 3.12 run, 619 statements were measured with 89 missed (86%). Windows runs reported 85% (619 statements, 94 missed).
 
-No release/tag was created. `main` was not changed. The beta is not declared release-ready.
+Notable module coverage:
 
-Before a release candidate can be considered:
+- Admin entrypoint: 75%; upstream request/error handling and a couple of edge paths remain uncovered.
+- Core API entrypoint: 74%; several assistant/API error and edge paths remain uncovered.
+- SQLite store: 88%; database error/edge paths remain uncovered.
+- Model transformer: 86%; several validation/error branches remain uncovered.
+- Training data loader: 82%; malformed/limit/error paths remain partly uncovered.
+- Training engine: 88%.
+- Training CLI: 97% after adding CLI wiring coverage.
+- Compute capability detection varies by OS; the Windows-specific detection paths still need deeper hardware-mocked tests.
 
-- Resolve and test the PR #1 restore concurrency issue.
-- Review and integrate PR #1 and PR #2 only through their PRs, after compatibility and CI checks pass.
-- Wait for this branch's new QA workflow and record exact run IDs, commit SHA, coverage results, and any failures below.
-- Perform a final combined-branch regression run after both PRs are integrated.
-- Complete a manual startup/use test on the owner's Windows PC; hosted Windows CI is not a substitute for the actual low-memory device.
-- Keep both services on `127.0.0.1`; Admin authentication remains unfinished.
-- Owner to write the detailed privacy policy separately; this report does not invent policy language.
-- Review whether the repository's current public visibility is still intended. Earlier project setup specified a private repository; visibility has not been changed in this QA run.
+The suite does not yet establish language quality, real training convergence on the owner's device, or performance under the owner's 4 GB RAM constraint.
 
-## QA run record
+## Security, privacy, and Windows boundaries
 
-Pending first execution of `qa-release` on `automation/qa-release`. Append the final QA commit SHA, workflow run IDs, passed/failed checks, measured coverage, and remaining gaps here after the workflow completes.
+- `سياسة الخصوصية.txt` remains empty. It was not populated; the detailed policy remains owner-written.
+- `.env.example` contains placeholders only. The repository audit found no known secret patterns, personal contact details, real `.env` files, private datasets, model checkpoints, pretrained weights, or non-empty privacy-policy content among the 48 tracked files.
+- The repository scan is heuristic; it cannot prove the entire Git history, GitHub metadata/settings, or every possible secret format is clean.
+- `.gitignore` excludes real environment files, database files, datasets, checkpoints, and weights.
+- Admin browser routes do not yet have a login/session gate. Keep Core and Admin bound to `127.0.0.1`; do not expose them to a LAN or public network.
+- PR #1's backups are local and unencrypted, with no retention control. Restore concurrency is a release blocker until safely coordinated with the live scheduler/database.
+- The Windows CI setup and smoke checks passed, but hosted runners do not replace a manual run on the owner's HP 250 G6 / 4 GB RAM machine.
+- The repository is currently public. Earlier project setup specified private visibility; this run did not change repository visibility. The owner should confirm that public visibility is still intentional.
+- No external services were purchased, no credentials were invented, and no account settings or branch-protection settings were changed.
 
-## Deferred shared-document synchronization
+## Release gate and owner actions
 
-PR #1 currently changes both `docs/PROGRESS_LOG.md` and `docs/ROADMAP.md`. To avoid racing or creating a predictable merge conflict with that in-flight work, this report is kept as a separate QA artifact. Synchronize the canonical progress log and roadmap after PR #1 is resolved and its final commit is known.
+No release/tag was created. `main` remains unchanged. The beta is **not yet declared release-ready**.
+
+Before a release candidate:
+
+1. Resolve PR #1's restore/database concurrency finding and rerun the full combined matrix before merging it.
+2. Perform a manual install/start/use check on the owner's Windows device, watching memory and startup behavior.
+3. Keep Admin local-only until an authentication/session boundary is implemented and tested.
+4. Owner to write the detailed privacy policy; this work must not fill it.
+5. Confirm repository visibility and enable branch protection/required PR checks for `main`; all branches are currently unprotected.
+6. Keep the model-lab CLI labelled experimental; it is not a Core chat model and has no pretrained weights.
+7. Synchronize `docs/PROGRESS_LOG.md` and `docs/ROADMAP.md` after PR #1 is resolved. PR #1 currently changes both files, so QA deliberately avoided racing those edits.
+
+## Non-fatal warnings
+
+- Starlette reports that its current TestClient/httpx integration is deprecated; update the test-client dependency path before a stable release.
+- GitHub Actions reports Node 20 deprecation for the current checkout/setup-python action versions; update action versions when compatible replacements are available.
+- A Python packaging editable-install build warning and Node `punycode` deprecation appeared in CI; neither failed validation.
+
+## Next QA checkpoint
+
+The current QA code head `87fd2dd8d9cfb245567eb53f520ae8880b103c01` passed the full QA and test workflows. The next integration checkpoint is the fix to PR #1, followed by another full combined run and the owner's local Windows smoke test.
