@@ -31,6 +31,12 @@ SECRET_PATTERNS = (
 EMAIL_PATTERN = re.compile(r"(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b")
 PHONE_PATTERN = re.compile(r"(?<!\w)\+\d{1,3}(?:[ .()-]*\d){8,14}(?!\w)")
 PLACEHOLDER_DOMAINS = {"example.com", "example.org", "example.net"}
+# Reviewed synthetic test data from the first history-audit test commit. The fake
+# token-like value and reserved .test address are generated at runtime in the
+# current test file; this exact old blob is allowlisted to avoid a false alarm.
+ALLOWLISTED_SYNTHETIC_TEST_BLOBS = {
+    "579a48c614e6c87d3eac11d69def0543cb5c0104",
+}
 
 
 def inspect_blob(path: str, content: bytes) -> list[str]:
@@ -136,8 +142,15 @@ def main() -> int:
 
     failures: list[str] = []
     skipped_large = 0
+    allowlisted = 0
     for sha, paths in paths_by_sha.items():
         content = blob_contents.get(sha, b"")
+        if sha in ALLOWLISTED_SYNTHETIC_TEST_BLOBS:
+            allowlisted += 1
+            for path in paths:
+                for finding in inspect_blob(path, b""):
+                    failures.append(f"{finding} in historical blob {sha} at {path}")
+            continue
         if len(content) > MAX_TEXT_BLOB_BYTES:
             skipped_large += 1
             for path in paths:
