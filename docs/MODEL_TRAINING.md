@@ -6,11 +6,15 @@ Core/Admin users should keep using the lightweight installation:
 
     python -m pip install -e ".[core,admin]"
 
-Only install the ML stack when you intentionally want to work on the research model:
+For the owner's low-memory Intel CPU PC, install the CPU-only PyTorch wheel rather than a CUDA-enabled build:
+
+    python -m pip install torch==2.10.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
+
+The CPU wheel is separate from the project extras. The project also exposes a general-purpose training extra:
 
     python -m pip install -e ".[training]"
 
-The training extra currently installs PyTorch. It is not part of the default, Core, or Admin extras.
+That extra is optional and is not part of the default, Core, or Admin extras. On some platforms, the default PyPI PyTorch wheel may pull large CUDA runtime packages; use the CPU-only command above on machines without a supported NVIDIA GPU.
 
 ## Accepted owner-supplied data
 
@@ -42,8 +46,9 @@ The step count is additional training for that invocation. The checkpoint stores
 
 ## Verification
 
-Run the test suite after installing the training extra:
+Run the test suite after installing PyTorch and the project development dependencies:
 
+    python -m pip install -e ".[core,admin,dev]"
     python -m pytest
 
 The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability.
