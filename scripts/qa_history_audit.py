@@ -31,11 +31,13 @@ SECRET_PATTERNS = (
 EMAIL_PATTERN = re.compile(r"(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b")
 PHONE_PATTERN = re.compile(r"(?<!\w)\+\d{1,3}(?:[ .()-]*\d){8,14}(?!\w)")
 PLACEHOLDER_DOMAINS = {"example.com", "example.org", "example.net"}
-# Reviewed synthetic test data from the first history-audit test commit. The fake
-# token-like value and reserved .test address are generated at runtime in the
-# current test file; this exact old blob is allowlisted to avoid a false alarm.
+# Reviewed synthetic test data from the two initial history-audit test commits.
+# Those old blobs contain a fake token-like string and a reserved .test address;
+# the current test file constructs both values at runtime. Allowlist only these
+# exact historical blobs so later edits to the test file are still scanned.
 ALLOWLISTED_SYNTHETIC_TEST_BLOBS = {
     "579a48c614e6c87d3eac11d69def0543cb5c0104",
+    "cc72332d660a25338d9ea5acaa7357badc5256aa",
 }
 
 
