@@ -16,7 +16,7 @@ def test_known_secret_patterns_are_rejected():
 
 
 def test_personal_contact_patterns_are_rejected():
-    assert "possible personal email address" in inspect_blob("notes.txt", b"contact person@example.org") == False
+    assert "possible personal email address" not in inspect_blob("notes.txt", b"contact person@example.org")
     assert "possible personal email address" in inspect_blob("notes.txt", b"contact person@private-domain.test")
 
 
