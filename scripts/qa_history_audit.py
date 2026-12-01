@@ -3,10 +3,10 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Iterable
 
-ROOT = PurePosixPath(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 POLICY_PATH = "سياسة الخصوصية.txt"
 MAX_TEXT_BLOB_BYTES = 5 * 1024 * 1024
 
