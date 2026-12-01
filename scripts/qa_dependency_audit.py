@@ -30,8 +30,6 @@ def main() -> int:
                 "--strict",
                 "-r",
                 str(requirement_file),
-                "--extra-index-url",
-                "https://download.pytorch.org/whl/cpu",
             ],
             cwd=ROOT,
             check=True,
