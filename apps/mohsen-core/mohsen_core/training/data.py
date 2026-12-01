@@ -1,0 +1,110 @@
+"""Strict local-only text dataset readers; no network or archive extraction."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class TextRecord:
+    text: str
+    source: str | None = None
+    license: str | None = None
+
+
+@dataclass(frozen=True)
+class DatasetSummary:
+    path: str
+    records: int
+    characters: int
+    utf8_bytes: int
+    format: str
+
+
+def _read_utf8(path: str | Path, max_bytes: int) -> tuple[Path, str]:
+    file_path = Path(path).expanduser()
+    if not file_path.exists() or not file_path.is_file():
+        raise FileNotFoundError(f"dataset file does not exist: {file_path}")
+    if file_path.stat().st_size > max_bytes:
+        raise ValueError(f"dataset exceeds the {max_bytes}-byte import limit")
+    try:
+        return file_path, file_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("dataset must be valid UTF-8 text") from exc
+
+
+def load_jsonl(
+    path: str | Path,
+    *,
+    max_bytes: int = 50 * 1024 * 1024,
+    max_records: int = 100_000,
+    max_chars_per_record: int = 1_000_000,
+) -> tuple[list[TextRecord], DatasetSummary]:
+    """Read JSONL rows containing text and optional source/license strings."""
+    file_path, content = _read_utf8(path, max_bytes)
+    records: list[TextRecord] = []
+    for line_number, line in enumerate(content.splitlines(), start=1):
+        if not line.strip():
+            continue
+        if len(records) >= max_records:
+            raise ValueError(f"dataset exceeds the {max_records}-record import limit")
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid JSON on line {line_number}") from exc
+        if not isinstance(row, dict) or set(row) - {"text", "source", "license"}:
+            raise ValueError(f"line {line_number} must contain only text/source/license fields")
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"line {line_number} has no non-empty text field")
+        if len(text) > max_chars_per_record:
+            raise ValueError(f"line {line_number} exceeds the per-record character limit")
+        metadata: dict[str, str | None] = {}
+        for field in ("source", "license"):
+            value = row.get(field)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"line {line_number} field {field!r} must be a string")
+            metadata[field] = value.strip() if isinstance(value, str) and value.strip() else None
+        records.append(TextRecord(text=text, **metadata))
+    if not records:
+        raise ValueError("dataset contains no non-empty text records")
+    summary = DatasetSummary(
+        path=file_path.name,
+        records=len(records),
+        characters=sum(len(record.text) for record in records),
+        utf8_bytes=len(content.encode("utf-8")),
+        format="jsonl",
+    )
+    return records, summary
+
+
+def load_text(
+    path: str | Path,
+    *,
+    max_bytes: int = 50 * 1024 * 1024,
+    max_chars: int = 5_000_000,
+) -> tuple[list[TextRecord], DatasetSummary]:
+    """Read one UTF-8 plain-text file as one training record."""
+    file_path, content = _read_utf8(path, max_bytes)
+    if not content.strip():
+        raise ValueError("text dataset is empty")
+    if len(content) > max_chars:
+        raise ValueError(f"text dataset exceeds the {max_chars}-character import limit")
+    records = [TextRecord(text=content)]
+    summary = DatasetSummary(
+        path=file_path.name, records=1, characters=len(content),
+        utf8_bytes=len(content.encode("utf-8")), format="text",
+    )
+    return records, summary
+
+
+def load_dataset(path: str | Path, **limits: int) -> tuple[list[TextRecord], DatasetSummary]:
+    """Load only explicitly selected local .jsonl, .txt, or .text files."""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".jsonl":
+        return load_jsonl(path, **limits)
+    if suffix in {".txt", ".text"}:
+        return load_text(path, **limits)
+    raise ValueError("supported dataset formats are .jsonl, .txt, and .text")
