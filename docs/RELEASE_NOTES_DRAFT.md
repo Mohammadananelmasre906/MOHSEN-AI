@@ -3,7 +3,7 @@
 **Status:** UNRELEASED DRAFT — not a published release  
 **Target date:** 2026-12-04 (planning target only)  
 **Candidate baseline:** develop at 190109c9aae94df33283abd769dd1aef07b26c66  
-**QA branch under review:** automation/qa-release  
+**Validated QA branch head:** cc57637cccd1f0c24af0813f07a7bb765eed53a6  
 **Stable branch:** main at 986736ce4b92f7a050cbcdd6ae84237056eb2e9c (unchanged)
 
 This document describes the currently integrated beta baseline. It is not a release declaration. No tag or release has been created.
@@ -32,14 +32,14 @@ The model prototype is not connected to Core free-form chat. It has no pretraine
 
 ## Verification evidence for the QA branch
 
-The QA branch head 5ab898e12bb998ffdb0ee5a86cd2926fc717ec39 passed the following GitHub Actions runs:
+The QA branch head  cc57637cccd1f0c24af0813f07a7bb765eed53a6 passed:
 
-- QA matrix push: [46706701741](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706701741) — success.
-- QA matrix pull request: [46706714176](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706714176) — success.
-- Full test push: [46706701880](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706701880) — 31 passed.
-- Full test pull request: [46706714258](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46706714258) — success.
+- QA matrix push: [46707699549](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46707699549) — success.
+- QA matrix pull request: [46707706587](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46707706587) — success.
+- Full test push: [46707699373](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46707699373) — 31 passed.
+- Full test pull request: [46707706658](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46707706658) — 31 passed.
 
-The matrix covers Ubuntu and Windows with Python 3.11 and 3.12. It includes Ruff, pytest with coverage, dependency consistency, a heuristic repository privacy/artifact audit, real-process Core/Admin smoke tests, dependency advisory scanning for declared Core/Admin runtime packages, and sdist/wheel installation in a clean virtual environment. See [QA & Release Report](QA_RELEASE_REPORT.md) for coverage gaps and audit limitations.
+The matrix covers Ubuntu and Windows with Python 3.11 and 3.12. It includes Ruff, pytest with coverage, dependency consistency, a heuristic repository privacy/artifact audit, real-process Core/Admin smoke tests, dependency advisory scanning for declared Core/Admin runtime packages, and sdist/wheel installation in clean virtual environments. See [QA & Release Report](QA_RELEASE_REPORT.md) for coverage gaps and audit limitations.
 
 These hosted checks do not substitute for an owner-machine test. The custom CPU-only PyTorch build uses a local version suffix that the PyPI advisory service cannot resolve and was excluded from pip-audit; it was installed and exercised by CI.
 
@@ -48,7 +48,7 @@ These hosted checks do not substitute for an owner-machine test. The custom CPU-
 1. Fix and independently validate PR #1's live SQLite restore coordination and Windows concurrency behavior before merging it.
 2. Complete a manual install/start/use check on the owner's Windows device and monitor memory use.
 3. Keep Admin local-only until an authentication/session boundary is implemented and tested.
-4. Owner to confirm repository visibility; the repository is currently public although the earlier project setup specified private visibility.
+4. Owner to resolve repository visibility: it is currently public although earlier project setup specified private.
 5. Enable branch protection and required checks for main; current branches are unprotected.
 6. Owner writes the detailed privacy policy. The repository policy file remains empty and unchanged.
 
