@@ -4,6 +4,8 @@
 
 - Base branch: develop at 5eb519ffe2d54de6f454905b8d8d9de63cf229c4.
 - Dedicated work branch: automation/model-lab.
+- Implementation commit: 34d84ddebbcfb9e1dd248fb55c696f9287407670.
+- Pull request: https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/2.
 - Open Core runtime PR #1 was inspected before implementation; model code is isolated from Core runtime files.
 - Added a reversible UTF-8 byte tokenizer (256 byte IDs + PAD/BOS/EOS).
 - Added a randomly initialized causal decoder-only Transformer with deterministic seed support.
@@ -20,7 +22,8 @@
 - Synthetic loss: 21.91 before training, 7.64 after 30 CPU steps on the generated toy string.
 - CLI checkpoint test: 3 steps saved; 2-step resumed run reached global step 5 and continued lowering the same toy-corpus loss.
 - Editable package installation with the training extra succeeded.
-- Lint tool ruff was not installed in the local execution environment; GitHub Actions will validate the pushed branch.
+- GitHub Actions full test suite passed on push run 46662435970 and pull-request run 46662472761.
+- Ruff was not installed locally and the current workflow does not run Ruff.
 
 ### Limitations / owner actions
 
