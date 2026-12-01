@@ -28,6 +28,8 @@ jobs:
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -43,6 +45,8 @@ jobs:
         run: python -m pytest -q --cov=mohsen_core --cov=mohsen_admin --cov-report=term-missing
       - name: Repository privacy and artifact audit
         run: python scripts/qa_repository_audit.py
+      - name: Full reachable Git history privacy/artifact audit
+        run: python scripts/qa_history_audit.py
       - name: Real-process Core/Admin API smoke test
         run: python scripts/qa_smoke.py
       - name: Build and install wheel in a clean environment
