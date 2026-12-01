@@ -1,0 +1,60 @@
+# MOHSEN Model Lab — local data and training guide
+
+## Install the optional training dependency
+
+Core/Admin users should keep using the lightweight installation:
+
+    python -m pip install -e ".[core,admin]"
+
+Only install the ML stack when you intentionally want to work on the research model:
+
+    python -m pip install -e ".[training]"
+
+The training extra currently installs PyTorch. It is not part of the default, Core, or Admin extras.
+
+## Accepted owner-supplied data
+
+The importer reads only a local file explicitly selected by its path. It does not fetch URLs, crawl websites, extract archives, or download corpora.
+
+Supported formats:
+
+- UTF-8 .txt / .text: treated as one text record.
+- UTF-8 .jsonl: one JSON object per non-empty line, with a required non-empty text string and optional string source and license fields.
+
+Example JSONL:
+
+    {"text":"مرحبا بالعالم","source":"owner-written notes","license":"owner-provided"}
+    {"text":"Hello world","source":"owner-written notes","license":"owner-provided"}
+
+The importer rejects invalid UTF-8, malformed JSON, unknown fields, empty text, unsupported extensions, and files/records beyond conservative size limits. Source and license are recorded as user-supplied metadata only; MOHSEN does not independently verify provenance, rights, consent, privacy, or factual quality. Review those matters before training. Do not include passwords, API keys, private identifiers, or data you are not entitled to use.
+
+## Run a short experiment
+
+    python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --checkpoint ./checkpoints/mohsen-small.pt --device cpu
+
+On Windows PowerShell, place the command on one line. The default low-resource configuration is intentionally small. The program prints a hardware summary, dataset counts (not dataset contents), loss values, and the checkpoint path.
+
+Resume from a trusted checkpoint and save the continued training state:
+
+    python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --resume ./checkpoints/mohsen-small.pt --checkpoint ./checkpoints/mohsen-small-resumed.pt
+
+The step count is additional training for that invocation. The checkpoint stores optimizer state when produced by the CLI, so resumed runs continue the optimizer as well as the model weights.
+
+## Verification
+
+Run the test suite after installing the training extra:
+
+    python -m pytest
+
+The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability.
+
+## Compute expectations and owner action
+
+The current lightweight PC can run the tiny CPU smoke test and may run small experiments slowly. It cannot realistically pretrain a broadly useful multilingual language model from scratch. Real training requires:
+
+1. a reviewed, legally usable, owner-supplied Arabic/English dataset with enough scale and quality;
+2. a validation split and an agreed evaluation set that is not used for training;
+3. an appropriate GPU/VRAM budget and storage estimate;
+4. explicit owner approval before any remote compute or dataset transfer is implemented.
+
+No dataset, checkpoint, or private training content is uploaded by this prototype. Runtime data and checkpoints are covered by .gitignore patterns.

@@ -13,11 +13,16 @@ dependencies = []
 core = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "pydantic>=2.8,<3", "pydantic-settings>=2.5,<3"]
 admin = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "httpx>=0.27,<1", "pydantic-settings>=2.5,<3"]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1"]
-training = ["torch>=2.4"]
+training = ["torch>=2.4,<3"]
 
 [tool.setuptools]
-packages = ["mohsen_core", "mohsen_admin"]
-package-dir = { mohsen_core = "apps/mohsen-core/mohsen_core", mohsen_admin = "apps/mohsen-admin/mohsen_admin" }
+packages = ["mohsen_core", "mohsen_core.modeling", "mohsen_core.training", "mohsen_admin"]
+
+[tool.setuptools.package-dir]
+mohsen_core = "apps/mohsen-core/mohsen_core"
+"mohsen_core.modeling" = "apps/mohsen-core/mohsen_core/modeling"
+"mohsen_core.training" = "apps/mohsen-core/mohsen_core/training"
+mohsen_admin = "apps/mohsen-admin/mohsen_admin"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
