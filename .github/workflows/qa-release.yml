@@ -8,6 +8,7 @@ on:
     branches:
       - automation/qa-release
       - automation/qa-release-sync
+      - automation/qa-release-sync-v2
   workflow_dispatch:
 
 permissions:
