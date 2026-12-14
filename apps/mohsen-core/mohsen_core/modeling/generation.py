@@ -83,7 +83,10 @@ def load_generation_checkpoint(
     if selected_device.type == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("MPS was requested but is not available")
 
-    model = TinyDecoderLM(config)
+    # Constructing modules initializes random parameters. Preserve the caller's
+    # CPU RNG stream; the checkpoint weights replace this temporary initialization.
+    with torch.random.fork_rng(devices=[]):
+        model = TinyDecoderLM(config)
     try:
         model.load_state_dict(state, strict=True)
         model.to(selected_device)
