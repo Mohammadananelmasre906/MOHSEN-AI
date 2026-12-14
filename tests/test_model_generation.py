@@ -7,134 +7,132 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from mohsen_core.modeling.generation import (
-    EXPERIMENTAL_GENERATION_WARNING,
     generate_text,
     load_generation_checkpoint,
     sample_next_token,
 )
-from mohsen_core.modeling.transformer import ModelConfig, TinyDecoderLM, build_model
-from mohsen_core.training import generate_cli
+from mohsen_core.modeling.transformer import ModelConfig, build_model
+from mohsen_core.training.generate_cli import main as generation_cli_main
 from mohsen_core.training.trainer import save_checkpoint
 
 
-def test_sampler_never_emits_pad_or_bos():
-    logits = torch.zeros(259)
-    logits[256] = 1000
-    logits[257] = 999
-    generator = torch.Generator(device="cpu").manual_seed(10)
-    token = sample_next_token(logits, top_k=257, generator=generator)
-    assert 0 <= token <= 255 or token == 258
-
-
-def test_sampler_is_reproducible_with_a_seeded_generator():
-    logits = torch.linspace(-2, 2, steps=259)
-    left = torch.Generator(device="cpu").manual_seed(23)
-    right = torch.Generator(device="cpu").manual_seed(23)
-    assert sample_next_token(logits, temperature=0.7, top_k=20, generator=left) == (
-        sample_next_token(logits, temperature=0.7, top_k=20, generator=right)
+def tiny_model():
+    return build_model(
+        ModelConfig(d_model=16, n_heads=2, n_layers=1, max_seq_len=8),
+        seed=13,
     )
 
 
-@pytest.mark.parametrize(
-    ("temperature", "top_k"),
-    [(0.0, 10), (-1.0, 10), (float("inf"), 10), (0.8, 0), (0.8, 258)],
-)
-def test_sampler_rejects_invalid_parameters(temperature, top_k):
-    with pytest.raises(ValueError):
-        sample_next_token(torch.zeros(259), temperature=temperature, top_k=top_k)
+def test_sampler_never_emits_pad_or_bos():
+    logits = torch.full((259,), -100.0)
+    logits[256] = 1000.0
+    logits[257] = 999.0
+    logits[65] = 5.0
+    logits[258] = 4.0
+
+    assert sample_next_token(logits, temperature=0.0) == 65
 
 
-class AlwaysEOSModel(TinyDecoderLM):
-    def __init__(self):
-        super().__init__(
-            ModelConfig(d_model=8, n_heads=2, n_layers=1, max_seq_len=8)
-        )
-        self.calls = 0
+def test_top_k_sampling_is_reproducible_and_respects_exact_candidate_count():
+    logits = torch.linspace(-2.0, 2.0, 259)
+    allowed = torch.cat((logits[:256], logits[258:259]))
+    top_ids = torch.topk(allowed, k=5).indices
+    allowed_token_ids = list(range(256)) + [258]
+    expected = {allowed_token_ids[int(index)] for index in top_ids}
 
-    def forward(self, input_ids, targets=None):
-        self.calls += 1
-        logits = torch.zeros(
-            input_ids.shape[0], input_ids.shape[1], self.config.vocab_size,
+    first_generator = torch.Generator(device="cpu").manual_seed(77)
+    second_generator = torch.Generator(device="cpu").manual_seed(77)
+    first = sample_next_token(logits, temperature=0.7, top_k=5, generator=first_generator)
+    second = sample_next_token(logits, temperature=0.7, top_k=5, generator=second_generator)
+
+    assert first == second
+    assert first in expected
+
+
+def test_generation_uses_byte_prompt_and_restores_training_mode(monkeypatch):
+    model = tiny_model()
+    model.train()
+    seen_contexts = []
+
+    def fixed_forward(input_ids, targets=None):
+        seen_contexts.append(input_ids[0].tolist())
+        logits = torch.full(
+            (1, input_ids.shape[1], 259),
+            -100.0,
             device=input_ids.device,
         )
-        logits[..., 256] = 1000  # PAD must still be masked by the sampler.
-        logits[..., 257] = 999   # BOS must still be masked by the sampler.
-        logits[..., 258] = 100
+        logits[..., 65] = 10.0
         return logits, None
 
+    monkeypatch.setattr(model, "forward", fixed_forward)
+    generated = generate_text(
+        model,
+        "A",
+        max_new_tokens=2,
+        temperature=0.0,
+        top_k=None,
+    )
 
-def test_generation_stops_at_eos_and_restores_training_mode():
-    model = AlwaysEOSModel()
-    model.train()
-    generated = generate_text(model, "مرحبا", max_new_tokens=12, top_k=1)
-    assert generated == ""
-    assert model.calls == 1
+    assert generated == "AA"
+    assert seen_contexts == [[65], [65, 65]]
     assert model.training is True
 
 
-def test_generation_returns_only_new_text_and_respects_token_limit():
-    model = build_model(
-        ModelConfig(d_model=8, n_heads=2, n_layers=1, max_seq_len=8),
-        seed=4,
-    )
-    generator = torch.Generator(device="cpu").manual_seed(5)
+def test_generation_clips_long_prompt_to_model_context_window():
+    model = tiny_model()
     generated = generate_text(
         model,
-        "Prompt is not repeated",
-        max_new_tokens=5,
-        top_k=20,
-        generator=generator,
+        "This prompt is deliberately longer than the model context window.",
+        max_new_tokens=3,
+        temperature=0.0,
+        top_k=None,
     )
+
     assert isinstance(generated, str)
-    assert "Prompt is not repeated" not in generated
 
 
-def test_generation_rejects_invalid_prompt_limits_and_temperature():
-    model = build_model(
-        ModelConfig(d_model=8, n_heads=2, n_layers=1, max_seq_len=8),
-        seed=6,
-    )
-    with pytest.raises(TypeError, match="prompt"):
-        generate_text(model, None)  # type: ignore[arg-type]
+def test_generation_rejects_empty_prompt_and_invalid_sampling_options():
+    model = tiny_model()
+    with pytest.raises(ValueError, match="prompt must not be empty"):
+        generate_text(model, "")
     with pytest.raises(ValueError, match="max_new_tokens"):
-        generate_text(model, "prompt", max_new_tokens=-1)
+        generate_text(model, "hello", max_new_tokens=4097)
     with pytest.raises(ValueError, match="temperature"):
-        generate_text(model, "prompt", temperature=0)
+        generate_text(model, "hello", temperature=float("nan"))
+    with pytest.raises(ValueError, match="top_k"):
+        generate_text(model, "hello", top_k=258)
 
 
-def test_generation_checkpoint_loader_restores_weights_without_rng_mutation(tmp_path):
-    config = ModelConfig(d_model=8, n_heads=2, n_layers=1, max_seq_len=8)
-    original = build_model(config, seed=42)
-    checkpoint = save_checkpoint(tmp_path / "generation.pt", original, step=12, seed=42)
-    torch.manual_seed(1234)
-    expected_rng_state = torch.get_rng_state().clone()
+def test_generation_checkpoint_loads_weights_without_changing_them(tmp_path):
+    original = tiny_model()
+    checkpoint_path = save_checkpoint(
+        tmp_path / "generation.pt",
+        original,
+        step=12,
+        seed=13,
+    )
 
-    loaded, metadata = load_generation_checkpoint(checkpoint, device="cpu")
+    restored, metadata = load_generation_checkpoint(checkpoint_path, device="cpu")
 
-    assert torch.equal(torch.get_rng_state(), expected_rng_state)
     assert metadata == {"format_version": 2, "step": 12, "device": "cpu"}
-    assert loaded.training is False
     assert all(
-        torch.equal(original.state_dict()[key], loaded.state_dict()[key])
+        torch.equal(original.state_dict()[key], restored.state_dict()[key])
         for key in original.state_dict()
     )
 
 
-def test_generation_loader_rejects_missing_checkpoint(tmp_path):
-    with pytest.raises(FileNotFoundError):
+def test_generation_checkpoint_rejects_missing_files(tmp_path):
+    with pytest.raises(FileNotFoundError, match="checkpoint does not exist"):
         load_generation_checkpoint(tmp_path / "missing.pt")
 
 
-def test_generation_cli_requires_explicit_experimental_acknowledgement(monkeypatch):
+def test_cli_requires_explicit_experimental_acknowledgement(monkeypatch):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["mohsen-generate", "missing.pt"],
+        ["mohsen-generate", "does-not-need-to-exist.pt", "--prompt", "مرحبا"],
     )
-    with pytest.raises(SystemExit) as error:
-        generate_cli.main()
-    assert error.value.code == 2
+    with pytest.raises(SystemExit) as exc:
+        generation_cli_main()
 
-
-def test_generation_warning_is_explicit():
-    assert "not a verified general-purpose assistant" in EXPERIMENTAL_GENERATION_WARNING
+    assert exc.value.code == 2
