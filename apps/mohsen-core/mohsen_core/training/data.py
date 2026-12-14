@@ -161,13 +161,15 @@ def split_records(
             validation_record = validation_text
         return [training_record], [validation_record]
 
-    indices_by_text: dict[str, list[int]] = {}
-    for index, record in enumerate(records):
+    unique_texts: list[str] = []
+    seen_texts: set[str] = set()
+    for record in records:
         text = record.text if isinstance(record, TextRecord) else record
         if not isinstance(text, str) or not text.strip():
             raise ValueError("dataset records must contain non-empty text")
-        indices_by_text.setdefault(text, []).append(index)
-    unique_texts = list(indices_by_text)
+        if text not in seen_texts:
+            seen_texts.add(text)
+            unique_texts.append(text)
     if len(unique_texts) < 2:
         raise ValueError("dataset needs at least two unique records to avoid validation leakage")
 
