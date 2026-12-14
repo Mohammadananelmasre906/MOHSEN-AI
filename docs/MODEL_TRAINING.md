@@ -42,7 +42,7 @@ Resume from a trusted checkpoint and save the continued training state:
 
     python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --resume ./checkpoints/mohsen-small.pt --checkpoint ./checkpoints/mohsen-small-resumed.pt
 
-The step count is additional training for that invocation. Checkpoint format 2 stores model and optimizer states plus Python, Torch CPU, available CUDA, and batch-generator RNG states. The CLI passes the same batch generator into training and checkpoint saving, so a resumed CPU run continues the sampling/dropout random stream. Exact equality is intended for the same software, model configuration, and compatible device setup; checkpoints from the older format 1 remain loadable but lack saved RNG state and therefore cannot guarantee exact continuation.
+The step count is additional training for that invocation. Checkpoint format 2 stores model and optimizer states plus Python, Torch CPU, available CUDA, and batch-generator RNG states. The CLI passes the same batch generator into training and checkpoint saving, so a resumed CPU run continues the sampling/dropout random stream. Exact equality is intended for the same software, model configuration, and compatible CPU/CUDA device setup. MPS-specific RNG state is not included, so MPS resume is not marked as an exact RNG restore. Checkpoints from the older format 1 remain loadable but lack saved RNG state and therefore cannot guarantee exact continuation. The training result reports whether all required RNG states were restored.
 
 ## Verification
 
