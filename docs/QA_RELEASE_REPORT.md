@@ -1,10 +1,10 @@
 # MOHSEN AI — QA & Release Report
 
 **Report date:** 2026-12-14  
-**Current development baseline:** `develop` at `d07bf1001db2dc04295a41ac9e808a0c2eafca11`  
+**Current development baseline:** `develop` after Model Lab evaluation merge `923d9d5105ad6d48f22ae2e888ff47b5838745b3`  
 **Stable branch:** `main` at `986736ce4b92f7a050cbcdd6ae84237056eb2e9c` (unchanged)  
 **QA source branch:** `automation/qa-release` at `8701710bdeb5d0a9bcc0014115b879719f8c2237`  
-**Synced QA work branch:** `automation/qa-release-sync` (rebased onto the current develop baseline)
+**Synced QA work branch:** `automation/qa-release-sync-v2` (rebased onto the Core Runtime and Model Lab evaluation baseline)
 
 ## Repository state
 
@@ -18,7 +18,9 @@ The owner should enable GitHub's private/noreply commit email for future command
 |---|---|---|
 | [#1 Core runtime](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/1) | Merged on 2026-12-14 | Added the reminder scheduler, task/note lifecycle, audit events, resource endpoint, backup/restore, and shutdown handling. Before merge, restore was changed to use a shared in-process SQLite lock and SQLite's backup API against the existing database file; a concurrency serialization regression test was added. |
 | [#2 Model Lab](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/2) | Merged | Adds the optional byte-tokenizer/Transformer/local training prototype. It is randomly initialized and not connected to Core free-form chat. |
-| [#3 QA gates](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/3) | Open, Draft, stale base | Its source branch is 29 commits ahead and 9 behind the new develop baseline, so it is not being merged as-is. The QA files have been transplanted to `automation/qa-release-sync` on top of the current develop baseline for a fresh PR and CI run. |
+| [#3 QA gates](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/3) | Superseded by current QA sync | The original branch is stale and is not being merged. |
+| [#5 Model Lab evaluation](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/5) | Merged on 2026-12-14 | Adds reproducible held-out partitions, bounded validation loss, and format-2 checkpoint RNG persistence; includes a CPU deterministic-resume regression test. Merge commit: `923d9d5105ad6d48f22ae2e888ff47b5838745b3`. |
+| [#6 QA gates](https://github.com/Mohammadananelmasre906/MOHSEN-AI/pull/6) | Fresh synced QA branch | Carries cross-platform validation, repository/history audit, packaging, and runtime smoke checks onto the new develop baseline. Its fresh matrix must pass before QA is considered complete. |
 
 ## Validation evidence
 
@@ -27,7 +29,7 @@ The owner should enable GitHub's private/noreply commit email for future command
 - [Pull-request workflow run 49385419244](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385419244): passed; pytest reported **34 passed**, with one non-fatal Starlette/httpx deprecation warning.
 - [Push workflow run 49385402575](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385402575): passed; this branch-only run reported 18 passed. The pull-request run above tested the change against the then-current develop base.
 
-### Previous full QA matrix (not current-head evidence)
+### Previous full QA matrix (pre-Model-Lab-evaluation baseline)
 
 On QA branch head `8701710bdeb5d0a9bcc0014115b879719f8c2237`:
 
@@ -53,19 +55,20 @@ The passing test jobs report a non-fatal Starlette/httpx TestClient deprecation 
 
 - The model prototype starts from random weights and is not connected to Core free-form chat; chat returns `503 model_not_ready`.
 - The training CLI reads only explicitly selected local UTF-8 files. It does not crawl, download, or upload datasets.
-- Existing synthetic tests are smoke/overfit checks, not an Arabic/English capability benchmark.
-- The trainer still evaluates on training records; a genuine held-out validation split is not yet wired into the CLI.
-- Checkpoint resume restores model and optimizer state but does not yet restore every Python/Torch/CUDA/batch-generator RNG state for exact replay.
+- The CLI now makes deterministic held-out training/validation partitions; exact duplicate records are kept in the same partition, and a single text file is divided at a whitespace boundary.
+- Validation loss is sampled from up to 16 deterministic windows across the held-out partition. It remains next-byte loss, not a human-rated Arabic/English capability benchmark or full-corpus perplexity report.
+- Checkpoint format 2 persists Python, Torch CPU, available CUDA, and batch-generator RNG states. A CPU/dropout regression test confirms identical weights after an interrupted/resumed run. Legacy format-1 checkpoints remain loadable but cannot guarantee exact replay; MPS-specific RNG state is not stored.
+- Existing synthetic tests remain smoke/overfit checks, not evidence of useful conversation ability.
 - No approved real dataset, trained useful checkpoint, measured convergence, language-quality result, or 4 GB device performance result exists.
 
 ## Remaining release gates
 
-1. Add and validate held-out model evaluation and complete checkpoint RNG restoration.
-2. Implement and test the Admin login/session boundary; keep both services loopback-only until then.
-3. Run manual installation/startup/use tests on the owner's Windows 4 GB RAM device.
-4. Add backup encryption/retention decisions and native desktop reminder delivery if required.
-5. Complete a security review, package/install verification, and required CI/branch-protection setup.
-6. Run the full QA matrix on the synced QA branch and review any failures.
+1. Pass the fresh full QA matrix on `automation/qa-release-sync-v2` after the Model Lab merge.
+2. Implement and test the Admin owner login/session boundary; keep both services loopback-only until then.
+3. Run manual installation/startup/use and 4 GB RAM performance tests on the owner's Windows device.
+4. Decide and implement backup encryption/retention and native desktop reminder delivery if required.
+5. Supply a rights-reviewed Arabic/English dataset, then perform real training and human language-quality evaluation. No useful trained model or generation path exists yet.
+6. Complete security review, reproducible installer/package verification, required CI and branch-protection setup.
 7. The owner writes the contents of `سياسة الخصوصية.txt`; development must leave it unchanged.
 
 No release tag was created. No GitHub Release was published. This report does not declare MOHSEN release-ready.
