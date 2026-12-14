@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -9,7 +10,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from pathlib import Path
+from urllib.parse import urlencode
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,15 +36,25 @@ def request(
     *,
     method: str = "GET",
     payload: dict[str, Any] | None = None,
+    form: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
+    opener: urllib.request.OpenerDirector | None = None,
 ) -> tuple[int, str]:
-    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    if payload is not None and form is not None:
+        raise ValueError("request accepts either JSON payload or form data, not both")
+    if form is not None:
+        data = urlencode(form).encode("utf-8")
+    else:
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
     request_headers = dict(headers or {})
     if payload is not None:
         request_headers["Content-Type"] = "application/json"
+    elif form is not None:
+        request_headers["Content-Type"] = "application/x-www-form-urlencoded"
     req = urllib.request.Request(url, data=data, method=method, headers=request_headers)
+    client = opener or urllib.request.build_opener()
     try:
-        with urllib.request.urlopen(req, timeout=5) as response:
+        with client.open(req, timeout=5) as response:
             return response.status, response.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8", errors="replace")
@@ -83,6 +96,8 @@ def expect(status: int, expected: int, body: str, description: str) -> dict[str,
 def main() -> int:
     core_port, admin_port = reserve_ports()
     token = "qa-" + os.urandom(32).hex()
+    admin_password = "qa-owner-" + os.urandom(24).hex()
+    admin_session_secret = os.urandom(48).hex()
     processes: list[subprocess.Popen[bytes]] = []
     log_handles = []
 
@@ -92,6 +107,8 @@ def main() -> int:
         env["MOHSEN_API_TOKEN"] = token
         env["MOHSEN_DATABASE_PATH"] = str(temp / "mohsen-qa.sqlite3")
         env["MOHSEN_CORE_URL"] = f"http://127.0.0.1:{core_port}"
+        env["MOHSEN_ADMIN_PASSWORD"] = admin_password
+        env["MOHSEN_ADMIN_SESSION_SECRET"] = admin_session_secret
 
         try:
             core_log_path = temp / "core.log"
@@ -148,9 +165,36 @@ def main() -> int:
             admin_url = f"http://127.0.0.1:{admin_port}"
             wait_ready(admin, f"{admin_url}/health", admin_log_path)
 
-            status, dashboard = request(f"{admin_url}/")
+            anonymous_opener = urllib.request.build_opener()
+            status, login_page = request(f"{admin_url}/", opener=anonymous_opener)
+            if status != 200 or "تسجيل الدخول" not in login_page:
+                raise AssertionError("Unauthenticated Admin dashboard did not redirect to login")
+            status, body = request(
+                f"{admin_url}/api/tasks",
+                opener=anonymous_opener,
+            )
+            expect(status, 401, body, "Admin rejects unauthenticated API requests")
+
+            admin_cookie_jar = CookieJar()
+            admin_opener = urllib.request.build_opener(
+                urllib.request.HTTPCookieProcessor(admin_cookie_jar)
+            )
+            status, dashboard = request(
+                f"{admin_url}/login",
+                method="POST",
+                form={"password": admin_password},
+                headers={"Origin": admin_url},
+                opener=admin_opener,
+            )
             if status != 200 or "MOHSEN ADMIN" not in dashboard:
-                raise AssertionError("Admin dashboard did not return its expected HTML shell")
+                raise AssertionError("Admin owner login did not open the dashboard")
+            csrf_match = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                dashboard,
+            )
+            if csrf_match is None:
+                raise AssertionError("Admin dashboard did not provide its CSRF token")
+            admin_headers = {"X-CSRF-Token": csrf_match.group(1)}
 
             status, body = request(f"{core_url}/api/v1/tasks")
             expect(status, 401, body, "Core rejects unauthenticated API requests")
@@ -159,12 +203,18 @@ def main() -> int:
                 f"{admin_url}/api/tasks",
                 method="POST",
                 payload={"title": "MOHSEN QA smoke task", "due_at": None},
+                headers=admin_headers,
+                opener=admin_opener,
             )
             task = expect(status, 201, body, "Admin creates a task through Core")
             if not task.get("id"):
                 raise AssertionError("Core did not return the created task ID")
 
-            status, body = request(f"{admin_url}/api/tasks")
+            status, body = request(
+                f"{admin_url}/api/tasks",
+                headers=admin_headers,
+                opener=admin_opener,
+            )
             tasks = expect(status, 200, body, "Admin lists tasks through Core")
             if not any(item.get("id") == task["id"] for item in tasks.get("items", [])):
                 raise AssertionError("Created task was not returned by the Core API")
@@ -173,12 +223,17 @@ def main() -> int:
                 f"{admin_url}/api/notes",
                 method="POST",
                 payload={"title": "QA smoke note", "content": "integration check"},
+                headers=admin_headers,
+                opener=admin_opener,
             )
             note = expect(status, 201, body, "Admin saves a note through Core")
             if not note.get("id"):
                 raise AssertionError("Core did not return the created note ID")
 
-            status, body = request(f"{admin_url}/api/notes?q=QA")
+            status, body = request(
+                f"{admin_url}/api/notes?q=QA",
+                opener=admin_opener,
+            )
             notes = expect(status, 200, body, "Admin searches notes through Core")
             if not any(item.get("id") == note["id"] for item in notes.get("items", [])):
                 raise AssertionError("Created note was not returned by the Core API")
@@ -187,6 +242,8 @@ def main() -> int:
                 f"{admin_url}/api/assistant/message",
                 method="POST",
                 payload={"message": "add task: QA command smoke"},
+                headers=admin_headers,
+                opener=admin_opener,
             )
             command = expect(status, 200, body, "Admin proxies a supported assistant command")
             if command.get("action") != "task_created":
