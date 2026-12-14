@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from mohsen_core.training.data import load_dataset, load_jsonl, load_text
+from mohsen_core.training.data import TextRecord, load_dataset, load_jsonl, load_text, split_records
 
 
 def test_jsonl_import_validates_records_and_keeps_provenance(tmp_path):
@@ -47,3 +47,46 @@ def test_dataset_size_limit_is_enforced(tmp_path):
     path.write_text("123456789", encoding="utf-8")
     with pytest.raises(ValueError, match="byte import limit"):
         load_text(path, max_bytes=4)
+
+
+
+def test_record_split_is_reproducible_and_preserves_provenance():
+    records = [
+        TextRecord(f"sample number {index}", source="owner", license="approved")
+        for index in range(10)
+    ]
+    training, validation = split_records(records, validation_fraction=0.2, seed=41)
+    training_again, validation_again = split_records(
+        records, validation_fraction=0.2, seed=41
+    )
+    assert training == training_again
+    assert validation == validation_again
+    assert len(training) == 8
+    assert len(validation) == 2
+    assert not set(training).intersection(validation)
+    assert all(record.source == "owner" for record in training + validation)
+    assert all(record.license == "approved" for record in training + validation)
+
+
+def test_single_text_record_is_split_into_distinct_train_and_validation_parts():
+    original = TextRecord(
+        " ".join(f"sentence {index} contains useful local text" for index in range(30)),
+        source="owner file",
+        license="approved",
+    )
+    training, validation = split_records([original], validation_fraction=0.2, seed=9)
+    assert len(training) == len(validation) == 1
+    assert training[0].text
+    assert validation[0].text
+    assert training[0].text != validation[0].text
+    assert training[0].source == validation[0].source == "owner file"
+    assert training[0].license == validation[0].license == "approved"
+    assert training[0].text not in validation[0].text
+    assert validation[0].text not in training[0].text
+
+
+def test_record_split_rejects_invalid_fraction_and_empty_data():
+    with pytest.raises(ValueError, match="validation_fraction"):
+        split_records(["some text"], validation_fraction=1.0)
+    with pytest.raises(ValueError, match="empty dataset"):
+        split_records([])
