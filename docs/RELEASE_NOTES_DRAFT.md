@@ -1,7 +1,7 @@
 # MOHSEN AI — Beta Candidate Release Notes
 
 **Status:** UNRELEASED DRAFT — not a published release  
-**Development baseline:** `develop` after Model Lab evaluation merge `923d9d5105ad6d48f22ae2e888ff47b5838745b3`  
+**Development baseline:** `develop` after Admin session hardening merge `9e60b971d70ba222c48bd74fa8accb9bda0c01d4`  
 **Stable branch:** `main` at `986736ce4b92f7a050cbcdd6ae84237056eb2e9c` (unchanged)
 
 This document records the current development state only. It is not a release declaration. No tag or GitHub Release has been created.
@@ -29,7 +29,7 @@ The Model Lab is experimental and not connected to Core free-form chat. It conta
 - Previous full QA matrix [46709669827](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46709669827): success across Ubuntu/Windows × Python 3.11/3.12 on an older QA baseline.
 - Previous full test run [46709669867](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46709669867): 36 passed on that older QA baseline.
 
-The QA matrix passed on the pre-Model-Lab-evaluation baseline via run 49386509978, but must be rerun on the new synced QA branch after PR #5. Hosted CI does not replace a manual acceptance test on the owner's computer.
+The current Core + Model Lab baseline passed the full cross-platform QA matrix in run [49388952195](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49388952195), with 52 tests per Windows/Ubuntu × Python 3.11/3.12 environment. After Admin session hardening, run [49391182918](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49391182918) passed the same four environments with 58 tests per environment, including authenticated Admin smoke checks, repository/history audits, package build, and clean installation. Hosted CI does not replace a manual acceptance test on the owner's computer.
 
 ## Not included or not release-verified
 
