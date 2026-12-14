@@ -13,6 +13,14 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:8765",
         validation_alias="MOHSEN_CORE_URL",
     )
+    admin_password: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="MOHSEN_ADMIN_PASSWORD",
+    )
+    admin_session_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="MOHSEN_ADMIN_SESSION_SECRET",
+    )
 
 
 settings = Settings()
