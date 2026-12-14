@@ -29,7 +29,7 @@ The Core runtime is protected by a bearer-token API boundary. The Admin browser 
 
 The optional model lab contains a UTF-8 byte tokenizer, a small randomly initialized decoder-only Transformer, local dataset readers, CPU/GPU capability detection, and a training CLI.
 
-The model-research prototype is **not connected to free-form Core chat**. It has no pretrained weights and has not demonstrated useful Arabic/English conversational quality. The CLI now separates held-out validation from training data, and format-2 checkpoints save Python/Torch CPU, available CUDA, and batch-generator RNG state. Exact CPU/CUDA continuation is tested; MPS-specific RNG replay is not claimed. Free-form chat deliberately returns `503 model_not_ready` instead of pretending a trained model exists.
+The model-research prototype includes an explicit opt-in `mohsen-generate` sampling command for local checkpoints, but it is **not connected to free-form Core chat**. It has no pretrained weights and has not demonstrated useful Arabic/English conversational quality. The CLI now separates held-out validation from training data, and format-2 checkpoints save Python/Torch CPU, available CUDA, and batch-generator RNG state. Exact CPU/CUDA continuation is tested; MPS-specific RNG replay is not claimed. Free-form chat deliberately returns `503 model_not_ready` instead of pretending a trained model exists.
 
 ## Installation
 
