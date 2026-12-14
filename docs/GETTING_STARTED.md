@@ -13,7 +13,7 @@ From the repository root, create the virtual environment:
 
 ### Windows (PowerShell)
 
-    .\\.venv\\Scripts\\Activate.ps1
+    .\.venv\Scripts\Activate.ps1
     python -m pip install -e ".[core,admin,dev]"
     Copy-Item .env.example .env
 
