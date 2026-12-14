@@ -34,10 +34,13 @@
 - [x] CPU/GPU capability detection
 - [x] Reproducible synthetic-corpus overfit smoke test
 - [x] Checkpoint save/load with optimizer state
-- [ ] Restore Python, Torch, CUDA, and batch-generator RNG states for deterministic resume
-- [ ] Held-out validation split separate from training records
+- [x] Bounded held-out validation loss sampled across the validation partition
+- [x] CPU save/resume determinism regression test with dropout enabled
+- [x] Restore Python, Torch CPU, available CUDA, and batch-generator RNG states for reproducible CPU/CUDA resume
+- [x] Held-out validation split separate from training records, including duplicate-text grouping and single-file partitioning
 - [ ] Generation/sampling path with explicit model-not-trained warning
 - [ ] Evaluate memory, speed, and batch limits on the owner's 4 GB device
+- [ ] Add MPS-specific RNG-state checkpoint support before claiming exact MPS resume
 
 ## Milestone 3 — Data and learning pipeline
 
