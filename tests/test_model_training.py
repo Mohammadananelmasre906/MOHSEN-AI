@@ -1,3 +1,5 @@
+# ruff: noqa: E402  # optional PyTorch is checked before model imports
+
 import pytest
 
 torch = pytest.importorskip("torch")
