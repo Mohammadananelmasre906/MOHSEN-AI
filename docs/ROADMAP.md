@@ -38,7 +38,7 @@
 - [x] CPU save/resume determinism regression test with dropout enabled
 - [x] Restore Python, Torch CPU, available CUDA, and batch-generator RNG states for reproducible CPU/CUDA resume
 - [x] Held-out validation split separate from training records, including duplicate-text grouping and single-file partitioning
-- [ ] Generation/sampling path with explicit model-not-trained warning
+- [x] Local experimental generation/sampling CLI with explicit warning and opt-in acknowledgement
 - [ ] Evaluate memory, speed, and batch limits on the owner's 4 GB device
 - [ ] Add MPS-specific RNG-state checkpoint support before claiming exact MPS resume
 
