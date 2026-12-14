@@ -2,49 +2,58 @@
 
 MOHSEN is an independent Arabic/English personal-assistant and AI research project with a dedicated local administration app.
 
-> **Current repository baseline:** Personal Assistant Beta 0.2 (develop at 190109c9aae94df33283abd769dd1aef07b26c66). This is a beta foundation, not yet a general conversational AI.
+> **Current development baseline:** Core Runtime Beta 0.3 on `develop` at `d07bf1001db2dc04295a41ac9e808a0c2eafca11`. This is a local personal-assistant foundation with an experimental model lab, not yet a general conversational AI.
 
 ## Repository layout
 
-- apps/mohsen-core — the original runtime, authenticated API, and authoritative local SQLite store.
-- apps/mohsen-admin — a separate local administration app that controls the original Core through its API.
-- apps/mohsen-core/mohsen_core/modeling and training — an experimental, optional model-research and training prototype.
-- docs — architecture, setup, model notes, QA report, and roadmap.
-- tests — automated tests.
+- `apps/mohsen-core` — the original runtime, authenticated API, and authoritative local SQLite store.
+- `apps/mohsen-admin` — a separate local administration app that controls the original Core through its API.
+- `apps/mohsen-core/mohsen_core/modeling` and `training` — an experimental, optional model-research and training prototype.
+- `docs` — architecture, setup, model notes, QA report, and roadmap.
+- `tests` — automated tests.
 
-## Available beta capabilities
+## Available Core capabilities
 
-- Create, list, complete, and delete tasks.
-- Save, list, and search notes in local SQLite.
-- Submit a small, explicit set of Arabic and English personal-assistant commands.
-- Use the local Arabic Admin dashboard to manage tasks and notes through the Core API.
+- Create, list, complete, cancel, and delete tasks.
+- Add timezone-aware due dates; the background scheduler queues each due reminder once.
+- Retrieve queued reminders through the authenticated API. These are not native desktop notifications.
+- Create, list, search, update, and delete notes.
+- Use a small, explicit set of Arabic and English personal-assistant commands.
+- Review structured audit events and basic resource status.
+- Create, list, integrity-check, and restore local SQLite backups.
 - Keep application data on the local machine by default.
-- Experiment separately with a byte-level tokenizer, a small randomly initialized Transformer, and a local training CLI.
 
-The model-research prototype is **not connected to free-form Core chat**. It starts from random weights and is not a trained conversational assistant.
+The Core runtime is protected by a bearer-token API boundary. Keep Core and Admin bound to `127.0.0.1`; the Admin browser interface does not yet have a login/session gate.
+
+## Experimental Model Lab
+
+The optional model lab contains a UTF-8 byte tokenizer, a small randomly initialized decoder-only Transformer, local dataset readers, CPU/GPU capability detection, and a training CLI.
+
+The model-research prototype is **not connected to free-form Core chat**. It has no pretrained weights and has not demonstrated useful Arabic/English conversational quality. Free-form chat deliberately returns `503 model_not_ready` instead of pretending a trained model exists.
 
 ## Installation
 
-Follow [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) from the repository root. Python 3.11 or newer is required. The QA workflow additionally validates Python 3.11 and 3.12 on hosted Ubuntu and Windows runners.
+Follow [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) from the repository root. Python 3.11 or newer is required. Hosted QA checks include Python 3.11 and 3.12 on Ubuntu and Windows.
 
-## Important limitations and safety boundaries
+## Current limitations
 
-- Free-form chat is deliberately unavailable and returns 503 model_not_ready; supported commands use explicit application logic.
-- The model prototype has no pretrained weights and has not demonstrated useful language quality or convergence on the owner's hardware.
-- The current develop baseline does not include the proposed background reminder scheduler or backup/restore work; PR #1 remains open pending a SQLite restore-concurrency fix.
-- Internet research, desktop/mobile packaging, remote compute, and a trained independent language model are not available.
-- Admin browser routes do not yet have a login/session gate. Run both Core and Admin on 127.0.0.1 only; do not expose them to a LAN or public network.
-- The owner's device-specific Windows installation and low-memory performance check remain outstanding.
+- Native desktop notifications are not implemented; due reminders are queued for Admin/API polling.
+- Backups are local and currently lack encryption and retention controls.
+- The Admin browser interface needs an owner login/session boundary before any non-loopback exposure.
+- Training currently needs a true held-out validation split and complete RNG-state checkpoint resume.
+- The model has not been trained on an approved real Arabic/English corpus or evaluated for language quality.
+- No installer or manual Windows/4 GB RAM acceptance test on the owner's HP 250 G6 has been completed.
+- Internet research, remote compute, and mobile access are not included.
 
 ## Project principles
 
 1. Core and Admin remain separate; Admin manages the single original Core instance.
 2. Arabic and English are first-class targets.
 3. Retrieval, web research, and model-weight updates remain distinct capabilities.
-4. New training data must have provenance and review before it can affect model weights.
+4. Training data must have provenance and rights review before it can affect model weights.
 5. Never commit credentials, real environment files, personal data, private datasets, or model checkpoints.
-6. Keep essential technical safeguards for credentials, private data, input validation, and untrusted input. Do not execute user-supplied code or instructions as application code.
+6. Keep technical safeguards for credentials, private data, input validation, and untrusted input. Do not execute user-supplied code or instructions as application code.
 
 ## Privacy policy
 
-The file سياسة الخصوصية.txt is intentionally empty for the project owner to write. This repository does not fill or invent that policy.
+The file `سياسة الخصوصية.txt` is intentionally empty for the project owner to write. This repository does not fill or invent that policy.
