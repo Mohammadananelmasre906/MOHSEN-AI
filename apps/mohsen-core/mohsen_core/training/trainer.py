@@ -43,6 +43,8 @@ class TrainingResult:
     steps_completed: int
     global_step: int
     device: str
+    validation_initial_loss: float | None = None
+    validation_final_loss: float | None = None
 
 
 def _device(name: str) -> torch.device:
@@ -113,6 +115,8 @@ def train_model(
     tokenizer: ByteTokenizer | None = None,
     optimizer: torch.optim.Optimizer | None = None,
     resume_from: str | Path | None = None,
+    validation_records: Sequence[str | TextRecord] | None = None,
+    generator: torch.Generator | None = None,
 ) -> TrainingResult:
     config = config or TrainingConfig()
     tokenizer = tokenizer or ByteTokenizer()
@@ -126,21 +130,41 @@ def train_model(
     torch.manual_seed(config.seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(config.seed)
-    generator = torch.Generator(device="cpu").manual_seed(config.seed)
+    batch_generator = generator or torch.Generator(device="cpu")
+    batch_generator.manual_seed(config.seed)
     model.to(device)
     optimizer = optimizer or torch.optim.AdamW(model.parameters(), lr=config.learning_rate)
     start_step = 0
     if resume_from is not None:
-        metadata = load_checkpoint(resume_from, model, optimizer=optimizer, map_location=device)
+        metadata = load_checkpoint(
+            resume_from, model, optimizer=optimizer, map_location=device,
+            generator=batch_generator,
+        )
         start_step = metadata["step"]
+    if validation_records is not None:
+        validation_tokens = _token_stream(validation_records, tokenizer)
+        if validation_tokens.numel() <= config.sequence_length + 1:
+            raise ValueError("validation corpus is too short for the selected sequence length")
+    else:
+        validation_tokens = None
     initial_loss = evaluate_loss(
         model, records, tokenizer=tokenizer, sequence_length=config.sequence_length,
         batch_size=config.batch_size, device=device,
     )
+    validation_initial_loss = (
+        evaluate_loss(
+            model, validation_records, tokenizer=tokenizer,
+            sequence_length=config.sequence_length, batch_size=config.batch_size, device=device,
+        )
+        if validation_records is not None
+        else None
+    )
     model.train()
     max_start = tokens.numel() - config.sequence_length - 1
     for _ in range(config.steps):
-        starts = torch.randint(0, max_start + 1, (config.batch_size,), generator=generator)
+        starts = torch.randint(
+            0, max_start + 1, (config.batch_size,), generator=batch_generator
+        )
         inputs = torch.stack([
             tokens[int(start):int(start) + config.sequence_length] for start in starts
         ]).to(device)
@@ -158,9 +182,22 @@ def train_model(
         model, records, tokenizer=tokenizer, sequence_length=config.sequence_length,
         batch_size=config.batch_size, device=device,
     )
+    validation_final_loss = (
+        evaluate_loss(
+            model, validation_records, tokenizer=tokenizer,
+            sequence_length=config.sequence_length, batch_size=config.batch_size, device=device,
+        )
+        if validation_records is not None
+        else None
+    )
     return TrainingResult(
-        initial_loss=initial_loss, final_loss=final_loss,
-        steps_completed=config.steps, global_step=start_step + config.steps, device=str(device),
+        initial_loss=initial_loss,
+        final_loss=final_loss,
+        steps_completed=config.steps,
+        global_step=start_step + config.steps,
+        device=str(device),
+        validation_initial_loss=validation_initial_loss,
+        validation_final_loss=validation_final_loss,
     )
 
 
@@ -171,14 +208,22 @@ def save_checkpoint(
     optimizer: torch.optim.Optimizer | None = None,
     step: int = 0,
     seed: int = 1337,
+    generator: torch.Generator | None = None,
 ) -> Path:
-    """Atomically save model/optimizer tensors and primitive metadata."""
+    """Atomically save model, optimizer, and reproducibility state."""
     if step < 0 or seed < 0:
         raise ValueError("step and seed must be non-negative")
     destination = Path(path).expanduser()
     destination.parent.mkdir(parents=True, exist_ok=True)
+    rng_state = {
+        "python": random.getstate(),
+        "torch_cpu": torch.get_rng_state(),
+        "torch_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+        "batch_generator": generator.get_state() if generator is not None else None,
+    }
     payload: dict[str, Any] = {
-        "format_version": 1,
+        "format_version": 2,
+        "rng_state": rng_state,
         "model_config": model.config.to_dict(),
         "model_state": model.state_dict(),
         "optimizer_state": optimizer.state_dict() if optimizer is not None else None,
@@ -209,10 +254,11 @@ def load_checkpoint(
     *,
     optimizer: torch.optim.Optimizer | None = None,
     map_location: str | torch.device = "cpu",
+    generator: torch.Generator | None = None,
 ) -> dict[str, Any]:
     """Load a trusted checkpoint; weights_only blocks arbitrary pickle globals."""
     payload = torch.load(Path(path).expanduser(), map_location=map_location, weights_only=True)
-    if not isinstance(payload, dict) or payload.get("format_version") != 1:
+    if not isinstance(payload, dict) or payload.get("format_version") not in {1, 2}:
         raise ValueError("unsupported MOHSEN checkpoint format")
     if payload.get("model_config") != model.config.to_dict():
         raise ValueError("checkpoint model configuration does not match the target model")
@@ -221,7 +267,35 @@ def load_checkpoint(
     model.load_state_dict(payload["model_state"])
     if optimizer is not None and payload.get("optimizer_state") is not None:
         optimizer.load_state_dict(payload["optimizer_state"])
-    return {"step": int(payload["step"]), "seed": int(payload["seed"])}
+
+    rng_state_restored = False
+    if payload.get("format_version") == 2:
+        state = payload.get("rng_state")
+        if not isinstance(state, dict):
+            raise ValueError("checkpoint RNG state is missing or invalid")
+        try:
+            random.setstate(state["python"])
+            torch.set_rng_state(state["torch_cpu"].cpu())
+            saved_cuda_states = state.get("torch_cuda", [])
+            if saved_cuda_states and torch.cuda.is_available():
+                if len(saved_cuda_states) != torch.cuda.device_count():
+                    raise ValueError("checkpoint CUDA device count does not match this machine")
+                torch.cuda.set_rng_state_all([item.cpu() for item in saved_cuda_states])
+            saved_batch_state = state.get("batch_generator")
+            if saved_batch_state is not None:
+                if generator is None:
+                    raise ValueError("checkpoint contains batch RNG state but no generator was supplied")
+                generator.set_state(saved_batch_state.cpu())
+            rng_state_restored = True
+        except (KeyError, TypeError, RuntimeError) as exc:
+            raise ValueError("checkpoint RNG state is incompatible") from exc
+
+    return {
+        "step": int(payload["step"]),
+        "seed": int(payload["seed"]),
+        "format_version": int(payload["format_version"]),
+        "rng_state_restored": rng_state_restored,
+    }
 
 
 def run_synthetic_smoke_test(*, seed: int = 7, steps: int = 30) -> TrainingResult:
