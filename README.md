@@ -23,7 +23,7 @@ MOHSEN is an independent Arabic/English personal-assistant and AI research proje
 - Create, list, integrity-check, and restore local SQLite backups.
 - Keep application data on the local machine by default.
 
-The Core runtime is protected by a bearer-token API boundary. Keep Core and Admin bound to `127.0.0.1`; the Admin browser interface does not yet have a login/session gate.
+The Core runtime is protected by a bearer-token API boundary. The Admin browser interface now requires a separate owner password and a random session-signing secret, uses signed eight-hour HttpOnly/SameSite=Strict sessions, checks CSRF tokens on write requests, and rate-limits failed login attempts. Keep Core and Admin bound to `127.0.0.1`; this interface is a local owner tool, not a LAN/public-facing service.
 
 ## Experimental Model Lab
 
@@ -39,7 +39,7 @@ Follow [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) from the repository ro
 
 - Native desktop notifications are not implemented; due reminders are queued for Admin/API polling.
 - Backups are local and currently lack encryption and retention controls.
-- The Admin browser interface needs an owner login/session boundary before any non-loopback exposure.
+- The Admin browser interface is protected by an owner session, but still must remain loopback-only; no LAN/public exposure is supported.
 - No approved real Arabic/English corpus, useful trained checkpoint, or human-rated language-quality evaluation exists.
 - The model has not been trained on an approved real Arabic/English corpus or evaluated for language quality.
 - No installer or manual Windows/4 GB RAM acceptance test on the owner's HP 250 G6 has been completed.
