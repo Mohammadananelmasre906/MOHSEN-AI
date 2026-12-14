@@ -36,6 +36,15 @@ This file is the durable handoff point for development runs.
 - The post-Admin-hardening QA matrix run [49391182918](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49391182918) passed all four Windows/Ubuntu × Python 3.11/3.12 jobs with **58 tests per job**; the real-process smoke test covered login/session and CSRF.
 - Hosted CI is not a substitute for manual installation/startup/performance verification on the owner's Windows 4 GB RAM device.
 
+## Experimental generation path — 2026-12-14
+
+- Added `mohsen_core.modeling.generation` with UTF-8 byte sampling, temperature/top-k controls, PAD/BOS filtering, EOS stopping, context-window truncation, and checkpoint loading without restoring training RNG state.
+- Added `mohsen-generate` and `python -m mohsen_core.training.generate_cli`. The CLI refuses to run unless the operator passes `--allow-experimental-output`, and its JSON output carries a clear warning that the model is not a verified general-purpose assistant.
+- Added `mohsen-train` as an installed console command alongside the training module.
+- Added tests for sampling validity/reproducibility, EOS, prompt handling, parameter validation, checkpoint loading/RNG preservation, and mandatory explicit acknowledgement.
+- The latest branch test run [49392910250](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49392910250) passed **72 tests**. This is the unit-test workflow only; the cross-platform QA matrix must still run against the PR before merge.
+- This sampler does not connect to Core chat. No approved real corpus, useful trained checkpoint, human language-quality benchmark, or trustworthy assistant response is established.
+
 ## Current gaps
 
 1. Admin login/session protection is implemented for local owner use. Keep Core and Admin bound to `127.0.0.1`; LAN/public and multi-user access are not supported.
