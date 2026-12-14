@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
+import random
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Sequence
 
 
 @dataclass(frozen=True)
@@ -108,3 +111,85 @@ def load_dataset(path: str | Path, **limits: int) -> tuple[list[TextRecord], Dat
     if suffix in {".txt", ".text"}:
         return load_text(path, **limits)
     raise ValueError("supported dataset formats are .jsonl, .txt, and .text")
+
+
+
+def split_records(
+    records: Sequence[TextRecord | str],
+    *,
+    validation_fraction: float = 0.1,
+    seed: int = 1337,
+) -> tuple[list[TextRecord | str], list[TextRecord | str]]:
+    """Create a reproducible train/validation split without sharing source records.
+
+    Multiple records are assigned as whole records. A single .txt record is
+    divided at a nearby whitespace boundary so text files can still be used
+    for held-out evaluation. Provenance metadata is retained on both halves.
+    """
+    if not math.isfinite(validation_fraction) or not 0.0 < validation_fraction < 1.0:
+        raise ValueError("validation_fraction must be between 0 and 1")
+    if seed < 0:
+        raise ValueError("seed must be non-negative")
+    if not records:
+        raise ValueError("cannot split an empty dataset")
+
+    if len(records) == 1:
+        record = records[0]
+        text = record.text if isinstance(record, TextRecord) else record
+        if not isinstance(text, str) or len(text.strip()) < 4:
+            raise ValueError("a single-record dataset must contain at least four characters")
+        target = int(round(len(text) * (1.0 - validation_fraction)))
+        target = max(1, min(len(text) - 1, target))
+        window = max(8, min(256, len(text) // 10))
+        lower = max(1, target - window)
+        upper = min(len(text) - 1, target + window)
+        boundaries = [index for index in range(lower, upper + 1) if text[index].isspace()]
+        split_at = min(boundaries, key=lambda index: abs(index - target)) if boundaries else target
+        training_text = text[:split_at].strip()
+        validation_text = text[split_at:].strip()
+        if not training_text or not validation_text:
+            raise ValueError("single-record dataset could not be divided into non-empty splits")
+        if isinstance(record, TextRecord):
+            training_record: TextRecord | str = TextRecord(
+                text=training_text, source=record.source, license=record.license
+            )
+            validation_record: TextRecord | str = TextRecord(
+                text=validation_text, source=record.source, license=record.license
+            )
+        else:
+            training_record = training_text
+            validation_record = validation_text
+        return [training_record], [validation_record]
+
+    unique_texts: list[str] = []
+    seen_texts: set[str] = set()
+    for record in records:
+        text = record.text if isinstance(record, TextRecord) else record
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("dataset records must contain non-empty text")
+        if text not in seen_texts:
+            seen_texts.add(text)
+            unique_texts.append(text)
+    if len(unique_texts) < 2:
+        raise ValueError("dataset needs at least two unique records to avoid validation leakage")
+
+    random.Random(seed).shuffle(unique_texts)
+    validation_count = max(
+        1,
+        min(
+            len(unique_texts) - 1,
+            int(round(len(unique_texts) * validation_fraction)),
+        ),
+    )
+    validation_texts = set(unique_texts[:validation_count])
+    training_records = [
+        record
+        for record in records
+        if (record.text if isinstance(record, TextRecord) else record) not in validation_texts
+    ]
+    validation_records = [
+        record
+        for record in records
+        if (record.text if isinstance(record, TextRecord) else record) in validation_texts
+    ]
+    return training_records, validation_records
