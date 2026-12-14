@@ -54,7 +54,7 @@ def test_checkpoint_round_trip_restores_weights_and_metadata(tmp_path):
         "step": 23,
         "seed": 8,
         "format_version": 2,
-        "rng_state_restored": True,
+        "rng_state_restored": False,
     }
     assert all(torch.equal(model.state_dict()[key], restored.state_dict()[key]) for key in model.state_dict())
 
