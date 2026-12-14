@@ -45,6 +45,7 @@ class TrainingResult:
     device: str
     validation_initial_loss: float | None = None
     validation_final_loss: float | None = None
+    rng_state_restored: bool = True
 
 
 def _device(name: str) -> torch.device:
@@ -135,12 +136,14 @@ def train_model(
     model.to(device)
     optimizer = optimizer or torch.optim.AdamW(model.parameters(), lr=config.learning_rate)
     start_step = 0
+    rng_state_restored = True
     if resume_from is not None:
         metadata = load_checkpoint(
             resume_from, model, optimizer=optimizer, map_location=device,
             generator=batch_generator,
         )
         start_step = metadata["step"]
+        rng_state_restored = metadata["rng_state_restored"]
     if validation_records is not None:
         if _token_stream(validation_records, tokenizer).numel() <= config.sequence_length + 1:
             raise ValueError("validation corpus is too short for the selected sequence length")
@@ -195,6 +198,7 @@ def train_model(
         device=str(device),
         validation_initial_loss=validation_initial_loss,
         validation_final_loss=validation_final_loss,
+        rng_state_restored=rng_state_restored,
     )
 
 
