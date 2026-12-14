@@ -34,15 +34,15 @@ The importer rejects invalid UTF-8, malformed JSON, unknown fields, empty text, 
 
 ## Run a short experiment
 
-    python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --checkpoint ./checkpoints/mohsen-small.pt --device cpu
+    python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --validation-fraction 0.1 --checkpoint ./checkpoints/mohsen-small.pt --device cpu
 
-On Windows PowerShell, place the command on one line. The default low-resource configuration is intentionally small. The program prints a hardware summary, dataset counts (not dataset contents), loss values, and the checkpoint path.
+On Windows PowerShell, place the command on one line. The default low-resource configuration is intentionally small. Before training, the CLI creates a deterministic held-out validation split using the selected seed. JSONL records are assigned as whole records; a single .txt/.text record is divided at a nearby whitespace boundary. The program prints a hardware summary, dataset counts (not dataset contents), split counts, training and validation losses, and the checkpoint path. Use `--validation-fraction` to change the held-out portion. A very small dataset may not contain enough bytes in both partitions for the selected sequence length; in that case, reduce the model's sequence length or provide more approved text rather than silently evaluating on training data.
 
 Resume from a trusted checkpoint and save the continued training state:
 
     python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --resume ./checkpoints/mohsen-small.pt --checkpoint ./checkpoints/mohsen-small-resumed.pt
 
-The step count is additional training for that invocation. The checkpoint stores optimizer state when produced by the CLI, so resumed runs continue the optimizer as well as the model weights.
+The step count is additional training for that invocation. Checkpoint format 2 stores model and optimizer states plus Python, Torch CPU, available CUDA, and batch-generator RNG states. The CLI passes the same batch generator into training and checkpoint saving, so a resumed CPU run continues the sampling/dropout random stream. Exact equality is intended for the same software, model configuration, and compatible device setup; checkpoints from the older format 1 remain loadable but lack saved RNG state and therefore cannot guarantee exact continuation.
 
 ## Verification
 
@@ -51,7 +51,7 @@ Run the test suite after installing PyTorch and the project development dependen
     python -m pip install -e ".[core,admin,dev]"
     python -m pytest
 
-The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability.
+The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability. The CLI's validation loss is computed on data excluded from training, but it remains a basic next-byte loss measurement rather than a human-rated language-quality evaluation.
 
 ## Compute expectations and owner action
 
