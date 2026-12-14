@@ -142,11 +142,8 @@ def train_model(
         )
         start_step = metadata["step"]
     if validation_records is not None:
-        validation_tokens = _token_stream(validation_records, tokenizer)
-        if validation_tokens.numel() <= config.sequence_length + 1:
+        if _token_stream(validation_records, tokenizer).numel() <= config.sequence_length + 1:
             raise ValueError("validation corpus is too short for the selected sequence length")
-    else:
-        validation_tokens = None
     initial_loss = evaluate_loss(
         model, records, tokenizer=tokenizer, sequence_length=config.sequence_length,
         batch_size=config.batch_size, device=device,
@@ -277,16 +274,17 @@ def load_checkpoint(
             random.setstate(state["python"])
             torch.set_rng_state(state["torch_cpu"].cpu())
             saved_cuda_states = state.get("torch_cuda", [])
+            cuda_state_available = not saved_cuda_states
             if saved_cuda_states and torch.cuda.is_available():
                 if len(saved_cuda_states) != torch.cuda.device_count():
                     raise ValueError("checkpoint CUDA device count does not match this machine")
                 torch.cuda.set_rng_state_all([item.cpu() for item in saved_cuda_states])
+                cuda_state_available = True
             saved_batch_state = state.get("batch_generator")
-            if saved_batch_state is not None:
-                if generator is None:
-                    raise ValueError("checkpoint contains batch RNG state but no generator was supplied")
+            batch_state_available = saved_batch_state is not None and generator is not None
+            if batch_state_available:
                 generator.set_state(saved_batch_state.cpu())
-            rng_state_restored = True
+            rng_state_restored = cuda_state_available and batch_state_available
         except (KeyError, TypeError, RuntimeError) as exc:
             raise ValueError("checkpoint RNG state is incompatible") from exc
 
