@@ -4,8 +4,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from mohsen_admin import main as admin_main
+from mohsen_admin.config import settings
+from mohsen_admin.session import reset_login_rate_limits_for_tests
 
 
 @pytest.fixture()
@@ -21,7 +24,26 @@ def admin_client(monkeypatch: pytest.MonkeyPatch):
         return {"ok": True, "items": [], "count": 0}, 200
 
     monkeypatch.setattr(admin_main, "core_request", fake_core_request)
-    return TestClient(admin_main.app), calls
+    monkeypatch.setattr(settings, "admin_password", SecretStr("a-long-owner-password-2026"))
+    monkeypatch.setattr(
+        settings,
+        "admin_session_secret",
+        SecretStr("session-signing-key-with-at-least-32-characters"),
+    )
+    reset_login_rate_limits_for_tests()
+    client = TestClient(admin_main.app, follow_redirects=False)
+    login = client.post(
+        "/login",
+        data={"password": "a-long-owner-password-2026"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert login.status_code == 303
+    dashboard = client.get("/")
+    assert dashboard.status_code == 200
+    marker = '<meta name="csrf-token" content="'
+    csrf_token = dashboard.text.split(marker, 1)[1].split('"', 1)[0]
+    client.headers.update({"X-CSRF-Token": csrf_token})
+    return client, calls
 
 
 def test_admin_health_and_dashboard_are_available(admin_client):
