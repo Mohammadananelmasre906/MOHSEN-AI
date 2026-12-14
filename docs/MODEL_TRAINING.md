@@ -56,7 +56,7 @@ Or run the module from the repository environment:
 
     python -m mohsen_core.training.generate_cli ./checkpoints/mohsen-small.pt --prompt "Hello" --max-new-tokens 80 --allow-experimental-output
 
-Options include `--device cpu|cuda|mps`, `--seed`, `--temperature`, and `--top-k`. The sampler uses the checkpoint's model configuration, excludes PAD/BOS from sampled output, stops on EOS, and returns only the newly generated continuation. It does not change Core's free-form chat route: `/api/v1/chat` continues to return `503 model_not_ready`.
+Options include `--device cpu|cuda|mps`, `--seed`, `--temperature`, and `--top-k`. Set `--temperature 0` for deterministic greedy decoding. The sampler uses the checkpoint's model configuration, excludes PAD/BOS from sampled output, stops on EOS, and returns only the newly generated continuation. It does not change Core's free-form chat route: `/api/v1/chat` continues to return `503 model_not_ready`.
 
 The small decoder, byte tokenizer, and local training path have not yet demonstrated useful Arabic/English conversation. Random or lightly trained weights can produce gibberish, invalid fragments, repetition, or misleading statements. Do not use generated output as factual, medical, legal, or other decision-making advice. A real corpus, held-out benchmarks, human evaluation, and a separate integration review are required before considering any assistant-chat integration.
 
