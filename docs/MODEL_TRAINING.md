@@ -51,7 +51,7 @@ Run the test suite after installing PyTorch and the project development dependen
     python -m pip install -e ".[core,admin,dev]"
     python -m pytest
 
-The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability. The CLI's validation loss is computed on data excluded from training, but it remains a basic next-byte loss measurement rather than a human-rated language-quality evaluation.
+The synthetic smoke test uses a repeated bilingual string generated inside the test. It checks that the forward pass works and that training reduces loss on that exact toy sequence. It is not a held-out benchmark, language understanding test, or evidence of useful conversation ability. The CLI's validation loss is computed on data excluded from training using up to 16 deterministic, evenly spaced byte windows across the validation partition. It remains a basic next-byte loss measurement rather than a full-corpus perplexity report or a human-rated language-quality evaluation.
 
 ## Compute expectations and owner action
 
