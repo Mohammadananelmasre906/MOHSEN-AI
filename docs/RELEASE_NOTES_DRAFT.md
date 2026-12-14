@@ -1,7 +1,7 @@
 # MOHSEN AI — Beta Candidate Release Notes
 
 **Status:** UNRELEASED DRAFT — not a published release  
-**Development baseline:** `develop` after Model Lab evaluation merge `923d9d5105ad6d48f22ae2e888ff47b5838745b3`  
+**Development baseline:** `develop` after Admin session hardening merge `9e60b971d70ba222c48bd74fa8accb9bda0c01d4`  
 **Stable branch:** `main` at `986736ce4b92f7a050cbcdd6ae84237056eb2e9c` (unchanged)
 
 This document records the current development state only. It is not a release declaration. No tag or GitHub Release has been created.
@@ -10,6 +10,7 @@ This document records the current development state only. It is not a release de
 
 - Separate MOHSEN Core and local Admin applications; Admin communicates with the original Core through its API.
 - Bearer-token protection on Core API routes.
+- Owner login for the local Admin dashboard using a separate password and session-signing secret; eight-hour signed HttpOnly/SameSite=Strict sessions, CSRF-checked state changes, cross-origin login rejection, and failed-login rate limiting.
 - Local SQLite task and note storage, including create/list/complete/cancel/delete task operations and create/list/search/update/delete note operations.
 - Timezone-aware due dates and a background scheduler that queues due reminders once for Admin/API polling.
 - Structured JSON logs, persistent audit events, and basic resource status.
@@ -28,11 +29,10 @@ The Model Lab is experimental and not connected to Core free-form chat. It conta
 - Previous full QA matrix [46709669827](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46709669827): success across Ubuntu/Windows × Python 3.11/3.12 on an older QA baseline.
 - Previous full test run [46709669867](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/46709669867): 36 passed on that older QA baseline.
 
-The QA matrix passed on the pre-Model-Lab-evaluation baseline via run 49386509978, but must be rerun on the new synced QA branch after PR #5. Hosted CI does not replace a manual acceptance test on the owner's computer.
+The current Core + Model Lab baseline passed the full cross-platform QA matrix in run [49388952195](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49388952195), with 52 tests per Windows/Ubuntu × Python 3.11/3.12 environment. After Admin session hardening, run [49391182918](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49391182918) passed the same four environments with 58 tests per environment, including authenticated Admin smoke checks, repository/history audits, package build, and clean installation. Hosted CI does not replace a manual acceptance test on the owner's computer.
 
 ## Not included or not release-verified
 
-- Admin browser login/session protection.
 - Native desktop notifications and backup encryption/retention.
 - A trained independent conversational model, human-rated language evaluation, a generation/sampling interface, and MPS-specific deterministic checkpoint resume.
 - Internet research, desktop/mobile installation packages, and remote compute.
@@ -40,11 +40,11 @@ The QA matrix passed on the pre-Model-Lab-evaluation baseline via run 4938650997
 
 ## Release gates still open
 
-1. Pass the fresh QA matrix on the post-Model-Lab synced branch.
-2. Implement and verify Admin login/session protection; keep both services on `127.0.0.1` until then.
+1. Perform manual installation/startup/use and 4 GB RAM performance tests on the target Windows device.
+2. Keep both services on `127.0.0.1`; Admin sessions do not authorize LAN/public exposure.
 3. Supply an approved real Arabic/English corpus; train and human-evaluate the model before connecting free-form chat.
-4. Test installation, startup, tasks, reminders, backup/restore, and memory use on the target Windows device.
-5. Finish security review and reproducible packaging.
+4. Build a user-facing installer; current CI verifies wheel/source packaging only.
+5. Finish backup encryption/retention decisions and the remaining security review.
 6. Owner writes the privacy policy. The file `سياسة الخصوصية.txt` remains empty and unchanged.
 
 Until these gates are closed, this beta candidate must not be labelled release-ready.

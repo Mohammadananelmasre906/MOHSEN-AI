@@ -21,7 +21,7 @@
 
 ## Milestone 1 — Runtime and Admin hardening
 
-- [ ] Admin owner login/session protection before any non-loopback use
+- [x] Admin owner login/session protection for local use; loopback-only boundary retained
 - [ ] Token provisioning and rotation workflow
 - [ ] Resource monitor history and visible activity indicator in Admin
 - [ ] Backup retention policy and restore confirmation in Admin

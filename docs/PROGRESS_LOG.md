@@ -2,6 +2,17 @@
 
 This file is the durable handoff point for development runs.
 
+## Admin session hardening — 2026-12-14
+
+- Merged PR #7 as `9e60b971d70ba222c48bd74fa8accb9bda0c01d4`.
+- Added a required owner password and independent signing secret. Both `.env.example` values are intentionally blank; the Admin fails closed until the owner configures them. No default credentials are shipped.
+- Added signed eight-hour HttpOnly/SameSite=Strict cookies, CSRF enforcement for all state-changing routes, same-origin login checks when an Origin header is present, failed-login rate limiting, logout cookie deletion, and no-store/security response headers.
+- Added six tests covering missing secrets, login/API gate, wrong and cross-origin login, CSRF, session tampering/expiry, and rate limiting. Updated the existing proxy tests to log in before testing protected endpoints.
+- Updated the real-process QA smoke test to create temporary credentials, log in, verify the unauthenticated redirect/API denial and CSRF rejection, then exercise task/note/command proxy operations. No secrets are committed.
+- PR #7 QA matrix [49391182918](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49391182918) passed all four Windows/Ubuntu × Python 3.11/3.12 jobs with **58 tests per environment**, plus dependency audit, repository/history audit, real-process smoke, and clean package installation.
+- The Admin remains a single-owner loopback service. It is not approved for LAN/public access or multi-user use. The owner must configure `MOHSEN_ADMIN_PASSWORD` and `MOHSEN_ADMIN_SESSION_SECRET` in their private `.env` before starting Admin.
+
+
 ## Core Runtime Beta 0.3 integration — 2026-12-14
 
 - Integrated PR #1 into `develop` with merge commit `d07bf1001db2dc04295a41ac9e808a0c2eafca11`.
@@ -20,14 +31,14 @@ This file is the durable handoff point for development runs.
 
 - PR #1 pull-request workflow run [49385419244](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385419244): success; pytest reported 34 passed and one non-fatal Starlette/httpx warning. This run tested the PR against the then-current `develop` base.
 - PR #1 push workflow run [49385402575](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385402575): success; its branch-only run reported 18 passed. The PR run above is the relevant combined-base result.
-- The last full QA matrix on the earlier QA head [8701710](https://github.com/Mohammadananelmasre906/MOHSEN-AI/commit/8701710bdeb5d0a9bcc0014115b879719f8c2237) passed Ubuntu/Windows × Python 3.11/3.12 and reported 36 passed. It predates the Core Runtime merge and must be rerun against the current baseline.
+- The current QA integration PR #6 matrix [49388952195](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49388952195) passed 52 tests in each Windows/Ubuntu × Python 3.11/3.12 environment on the Core + Model Lab baseline.
 - PR #5 push workflow [49387852305](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49387852305) and pull-request workflow [49387862401](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49387862401) both passed with **44 tests passed** after PyTorch CPU installation.
-- The cross-platform QA matrix run [49386509978](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49386509978) passed all four Windows/Ubuntu × Python 3.11/3.12 jobs with **44 tests per job**, plus dependency audit, Ruff, repository/history audits, Core/Admin smoke, and clean wheel installation. This matrix was run before PR #5 was merged, so it is historical for the pre-Model-Lab-evaluation baseline; the new QA branch must rerun it after the model merge.
+- The post-Admin-hardening QA matrix run [49391182918](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49391182918) passed all four Windows/Ubuntu × Python 3.11/3.12 jobs with **58 tests per job**; the real-process smoke test covered login/session and CSRF.
 - Hosted CI is not a substitute for manual installation/startup/performance verification on the owner's Windows 4 GB RAM device.
 
 ## Current gaps
 
-1. Admin browser routes do not yet have a login/session gate. Keep Core and Admin bound to `127.0.0.1`.
+1. Admin login/session protection is implemented for local owner use. Keep Core and Admin bound to `127.0.0.1`; LAN/public and multi-user access are not supported.
 2. Backups are not encrypted and no retention policy exists.
 3. Model evaluation is a bounded next-byte validation-loss measurement, not a human-rated language benchmark; MPS RNG replay is not included.
 4. The model has random initialization; no approved real corpus, trained checkpoint, language-quality benchmark, or useful free-form response exists.
