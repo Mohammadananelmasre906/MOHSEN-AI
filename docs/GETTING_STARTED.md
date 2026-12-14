@@ -23,7 +23,11 @@ From the repository root, create the virtual environment:
     python -m pip install -e ".[core,admin,dev]"
     cp .env.example .env
 
-Generate a strong random value for MOHSEN_API_TOKEN in .env. Keep .env private and never commit it. The Core stores personal data in the local SQLite file configured by MOHSEN_DATABASE_PATH; by default it uses the current user's home directory under .mohsen/data.
+Generate a strong random value for MOHSEN_API_TOKEN in .env. Set MOHSEN_ADMIN_PASSWORD to a unique owner password of at least 16 characters; do not reuse the Core API token. Generate MOHSEN_ADMIN_SESSION_SECRET with:
+
+    python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+Copy the generated value into .env. Both Admin secrets are required; without them the dashboard fails closed and will not serve its protected routes. Keep .env private and never commit it. The Core stores personal data in the local SQLite file configured by MOHSEN_DATABASE_PATH; by default it uses the current user's home directory under .mohsen/data.
 
 ## Run Core
 
@@ -33,7 +37,7 @@ Generate a strong random value for MOHSEN_API_TOKEN in .env. Keep .env private a
 
     uvicorn mohsen_admin.main:app --app-dir apps/mohsen-admin --host 127.0.0.1 --port 8766
 
-Open http://127.0.0.1:8766. Keep both services on 127.0.0.1; this first beta is a local owner tool and is not hardened for LAN or public exposure.
+Open http://127.0.0.1:8766 and sign in with MOHSEN_ADMIN_PASSWORD. Admin sessions expire after eight hours, use HttpOnly/SameSite=Strict cookies, and require a CSRF token for data-changing requests. The service also limits repeated failed logins. Keep both services bound to 127.0.0.1; this beta is a local owner tool, not a LAN or public-facing service.
 
 ## Available beta features
 - Create, list, complete, cancel, and delete tasks through the Core API.
