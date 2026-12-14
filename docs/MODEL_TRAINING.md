@@ -10,7 +10,7 @@ For the owner's low-memory Intel CPU PC, install the CPU-only PyTorch wheel rath
 
     python -m pip install torch==2.10.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 
-The CPU wheel is separate from the project extras. The project also exposes a general-purpose training extra:
+The CPU wheel is separate from the project extras. The project also exposes a general-purpose training extra. This provides the `mohsen-train` and `mohsen-generate` console entry points:
 
     python -m pip install -e ".[training]"
 
@@ -43,6 +43,22 @@ Resume from a trusted checkpoint and save the continued training state:
     python -m mohsen_core.training.cli ./datasets/my-reviewed-corpus.jsonl --steps 100 --resume ./checkpoints/mohsen-small.pt --checkpoint ./checkpoints/mohsen-small-resumed.pt
 
 The step count is additional training for that invocation. Checkpoint format 2 stores model and optimizer states plus Python, Torch CPU, available CUDA, and batch-generator RNG states. The CLI passes the same batch generator into training and checkpoint saving, so a resumed CPU run continues the sampling/dropout random stream. Exact equality is intended for the same software, model configuration, and compatible CPU/CUDA device setup. MPS-specific RNG state is not included, so MPS resume is not marked as an exact RNG restore. Checkpoints from the older format 1 remain loadable but lack saved RNG state and therefore cannot guarantee exact continuation. The training result reports whether all required RNG states were restored.
+
+## Experimental text sampling
+
+A checkpoint can be used to sample a short continuation from the tiny byte-level model. This is a research/debugging path, not an assistant-quality feature. Sampling always requires the explicit `--allow-experimental-output` acknowledgement and prints a warning in its JSON result.
+
+Using the installed console command:
+
+    mohsen-generate ./checkpoints/mohsen-small.pt --prompt "مرحبا" --max-new-tokens 80 --temperature 0.8 --top-k 40 --allow-experimental-output
+
+Or run the module from the repository environment:
+
+    python -m mohsen_core.training.generate_cli ./checkpoints/mohsen-small.pt --prompt "Hello" --max-new-tokens 80 --allow-experimental-output
+
+Options include `--device cpu|cuda|mps`, `--seed`, `--temperature`, and `--top-k`. Set `--temperature 0` for deterministic greedy decoding. The sampler uses the checkpoint's model configuration, excludes PAD/BOS from sampled output, stops on EOS, and returns only the newly generated continuation. It does not change Core's free-form chat route: `/api/v1/chat` continues to return `503 model_not_ready`.
+
+The small decoder, byte tokenizer, and local training path have not yet demonstrated useful Arabic/English conversation. Random or lightly trained weights can produce gibberish, invalid fragments, repetition, or misleading statements. Do not use generated output as factual, medical, legal, or other decision-making advice. A real corpus, held-out benchmarks, human evaluation, and a separate integration review are required before considering any assistant-chat integration.
 
 ## Verification
 
