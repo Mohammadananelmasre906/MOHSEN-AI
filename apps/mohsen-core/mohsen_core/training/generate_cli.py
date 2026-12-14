@@ -19,9 +19,14 @@ def main() -> int:
         description="Generate an experimental continuation from a local MOHSEN checkpoint"
     )
     parser.add_argument("checkpoint", help="local trusted MOHSEN checkpoint (.pt)")
-    parser.add_argument("--prompt", default="", help="UTF-8 prompt text")
+    parser.add_argument("--prompt", required=True, help="UTF-8 prompt text")
     parser.add_argument("--max-new-tokens", type=int, default=80)
-    parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        default=0.8,
+        help="0 selects greedy decoding; a positive value samples from the model",
+    )
     parser.add_argument("--top-k", type=int, default=40)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
