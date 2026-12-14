@@ -78,6 +78,22 @@ def test_generation_uses_byte_prompt_and_restores_training_mode(monkeypatch):
     assert model.training is True
 
 
+def test_generation_stops_on_eos():
+    model = tiny_model()
+
+    def eos_forward(input_ids, targets=None):
+        logits = torch.full(
+            (1, input_ids.shape[1], 259),
+            -100.0,
+            device=input_ids.device,
+        )
+        logits[..., 258] = 100.0
+        return logits, None
+
+    model.forward = eos_forward
+    assert generate_text(model, "مرحبا", max_new_tokens=10, temperature=0.0) == ""
+
+
 def test_generation_clips_long_prompt_to_model_context_window():
     model = tiny_model()
     generated = generate_text(
@@ -103,7 +119,7 @@ def test_generation_rejects_empty_prompt_and_invalid_sampling_options():
         generate_text(model, "hello", top_k=258)
 
 
-def test_generation_checkpoint_loads_weights_without_changing_them(tmp_path):
+def test_generation_checkpoint_loads_weights_without_changing_rng_or_weights(tmp_path):
     original = tiny_model()
     checkpoint_path = save_checkpoint(
         tmp_path / "generation.pt",
@@ -111,9 +127,12 @@ def test_generation_checkpoint_loads_weights_without_changing_them(tmp_path):
         step=12,
         seed=13,
     )
+    torch.manual_seed(1234)
+    expected_rng_state = torch.get_rng_state().clone()
 
     restored, metadata = load_generation_checkpoint(checkpoint_path, device="cpu")
 
+    assert torch.equal(torch.get_rng_state(), expected_rng_state)
     assert metadata == {"format_version": 2, "step": 12, "device": "cpu"}
     assert all(
         torch.equal(original.state_dict()[key], restored.state_dict()[key])
