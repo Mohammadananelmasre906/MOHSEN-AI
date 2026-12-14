@@ -1,4 +1,5 @@
 from urllib.parse import parse_qs
+import secrets
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -51,7 +52,7 @@ async def require_admin_session(request: Request, call_next):
                     )
             elif request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
                 supplied_csrf = request.headers.get("x-csrf-token", "")
-                if not __import__("secrets").compare_digest(
+                if not secrets.compare_digest(
                     supplied_csrf, session["csrf"]
                 ):
                     response = JSONResponse(
@@ -73,7 +74,7 @@ async def require_admin_session(request: Request, call_next):
     return response
 
 
-def _login_page(message: str = "") -> HTMLResponse:
+def _login_page(message: str = "", status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(
         """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
@@ -97,6 +98,7 @@ required minlength="16" autofocus>
 <button type="submit">تسجيل الدخول</button>
 </form><p class="error">__LOGIN_MESSAGE__</p>
 </main></body></html>""".replace("__LOGIN_MESSAGE__", message),
+        status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )
 
@@ -125,7 +127,7 @@ async def login(request: Request):
 
     client_key = request.client.host if request.client else "unknown"
     if login_is_rate_limited(client_key):
-        return _login_page("محاولات كثيرة. انتظر عشر دقائق ثم حاول مجددًا.")
+        return _login_page("محاولات كثيرة. انتظر عشر دقائق ثم حاول مجددًا.", status_code=429)
 
     try:
         form = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
@@ -134,7 +136,7 @@ async def login(request: Request):
     password = form.get("password", [""])[0]
     if not verify_password(password):
         record_login_failure(client_key)
-        return _login_page("كلمة المرور غير صحيحة.")  # do not reveal which check failed
+        return _login_page("كلمة المرور غير صحيحة.", status_code=401)  # no configuration detail
 
     clear_login_failures(client_key)
     cookie_value, _ = create_session()
