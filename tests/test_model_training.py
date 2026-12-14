@@ -1,3 +1,4 @@
+# ruff: noqa: E402  # pytest.importorskip must run before torch-dependent imports
 import pytest
 
 torch = pytest.importorskip("torch")
