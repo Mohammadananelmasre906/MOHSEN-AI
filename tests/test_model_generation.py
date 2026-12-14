@@ -155,3 +155,12 @@ def test_cli_requires_explicit_experimental_acknowledgement(monkeypatch):
         generation_cli_main()
 
     assert exc.value.code == 2
+
+
+
+def test_long_prompt_is_bounded_and_keeps_bos():
+    model = AlwaysEOSModel()
+    generated = generate_text(model, "x" * 200, max_new_tokens=2, top_k=1)
+    assert generated == ""
+    assert model.last_context_length == model.config.max_seq_len
+    assert model.first_context_token == 257
