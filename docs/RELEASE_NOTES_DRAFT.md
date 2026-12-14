@@ -18,6 +18,7 @@ This document records the current development state only. It is not a release de
 - Restore serialization inside the Core process and an automated regression test for an active database operation.
 - An optional Model Lab containing a byte-level tokenizer, a small randomly initialized Transformer, local data readers, compute capability detection, and a training CLI with deterministic held-out validation splits.
 - Format-2 training checkpoints that preserve Python/Torch CPU/available CUDA/batch-generator RNG state; a CPU/dropout test verifies deterministic continuation after resume.
+- An opt-in `mohsen-generate` CLI for experimental local checkpoint sampling. It prints a warning and does not enable Core free-form chat.
 
 ## Model and assistant boundary
 
@@ -34,7 +35,7 @@ The current Core + Model Lab baseline passed the full cross-platform QA matrix i
 ## Not included or not release-verified
 
 - Native desktop notifications and backup encryption/retention.
-- A trained independent conversational model, human-rated language evaluation, a generation/sampling interface, and MPS-specific deterministic checkpoint resume.
+- A trained independent conversational model, human-rated language evaluation, and MPS-specific deterministic checkpoint resume.
 - Internet research, desktop/mobile installation packages, and remote compute.
 - Manual installation/startup/performance verification on the target Windows 4 GB RAM machine.
 
