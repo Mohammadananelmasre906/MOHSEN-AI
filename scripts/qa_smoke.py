@@ -196,6 +196,14 @@ def main() -> int:
                 raise AssertionError("Admin dashboard did not provide its CSRF token")
             admin_headers = {"X-CSRF-Token": csrf_match.group(1)}
 
+            status, body = request(
+                f"{admin_url}/api/tasks",
+                method="POST",
+                payload={"title": "must be blocked without CSRF", "due_at": None},
+                opener=admin_opener,
+            )
+            expect(status, 403, body, "Admin rejects state changes without a CSRF token")
+
             status, body = request(f"{core_url}/api/v1/tasks")
             expect(status, 401, body, "Core rejects unauthenticated API requests")
 
@@ -261,7 +269,8 @@ def main() -> int:
 
             print(
                 "Real-process smoke test passed: Core/Admin startup, localhost binding, "
-                "Core auth, task/note API integration, supported command proxy, and "
+                "owner login/session, CSRF rejection, Core auth, task/note API "
+                "integration, supported command proxy, and "
                 "honest model-not-ready response."
             )
             return 0
