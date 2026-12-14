@@ -109,8 +109,8 @@ def test_signed_sessions_expire_and_tampering_is_rejected(admin_client):
     assert verify_session(cookie, now=1_001) == {"csrf": csrf_token}
     assert verify_session(cookie, now=1_000 + 8 * 60 * 60) is None
 
-    replacement = "A" if cookie[-1] != "A" else "B"
-    tampered = cookie[:-1] + replacement
+    replacement = "A" if cookie[0] != "A" else "B"
+    tampered = replacement + cookie[1:]
     assert verify_session(tampered, now=1_001) is None
 
 
