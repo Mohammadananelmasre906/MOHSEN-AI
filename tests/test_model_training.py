@@ -50,7 +50,12 @@ def test_checkpoint_round_trip_restores_weights_and_metadata(tmp_path):
     restored = build_model(config, seed=100)
     restored_optimizer = torch.optim.AdamW(restored.parameters(), lr=1e-3)
     metadata = load_checkpoint(path, restored, optimizer=restored_optimizer)
-    assert metadata == {"step": 23, "seed": 8}
+    assert metadata == {
+        "step": 23,
+        "seed": 8,
+        "format_version": 2,
+        "rng_state_restored": True,
+    }
     assert all(torch.equal(model.state_dict()[key], restored.state_dict()[key]) for key in model.state_dict())
 
 
@@ -88,3 +93,74 @@ def test_training_can_resume_model_and_optimizer_state(tmp_path):
         optimizer=resumed_optimizer, resume_from=checkpoint,
     )
     assert resumed_result.global_step == 4
+
+
+
+def test_training_reports_separate_held_out_validation_loss():
+    config = ModelConfig(d_model=16, n_heads=2, n_layers=1, max_seq_len=16)
+    model = build_model(config, seed=15)
+    training_records = ["training sample alpha " * 8, "training sample beta " * 8]
+    validation_records = ["held out validation phrase " * 8]
+    result = train_model(
+        model,
+        training_records,
+        TrainingConfig(steps=2, sequence_length=12, batch_size=1, seed=19),
+        validation_records=validation_records,
+    )
+    assert result.validation_initial_loss is not None
+    assert result.validation_final_loss is not None
+    assert result.initial_loss != result.validation_initial_loss
+
+
+def test_checkpoint_resume_restores_rng_for_exact_cpu_continuation(tmp_path):
+    config = ModelConfig(
+        d_model=16, n_heads=2, n_layers=1, max_seq_len=16, dropout=0.2
+    )
+    training_config = TrainingConfig(
+        steps=4, sequence_length=12, batch_size=2, seed=31, learning_rate=1e-3
+    )
+    corpus = ["deterministic resume corpus مرحبا " * 20]
+
+    full_model = build_model(config, seed=22)
+    full_optimizer = torch.optim.AdamW(full_model.parameters(), lr=1e-3)
+    full_generator = torch.Generator(device="cpu").manual_seed(31)
+    train_model(
+        full_model, corpus, training_config,
+        optimizer=full_optimizer, generator=full_generator,
+    )
+
+    partial_model = build_model(config, seed=22)
+    partial_optimizer = torch.optim.AdamW(partial_model.parameters(), lr=1e-3)
+    partial_generator = torch.Generator(device="cpu").manual_seed(31)
+    train_model(
+        partial_model,
+        corpus,
+        TrainingConfig(steps=2, sequence_length=12, batch_size=2, seed=31, learning_rate=1e-3),
+        optimizer=partial_optimizer,
+        generator=partial_generator,
+    )
+    checkpoint = save_checkpoint(
+        tmp_path / "deterministic.pt",
+        partial_model,
+        optimizer=partial_optimizer,
+        step=2,
+        seed=31,
+        generator=partial_generator,
+    )
+
+    resumed_model = build_model(config, seed=22)
+    resumed_optimizer = torch.optim.AdamW(resumed_model.parameters(), lr=1e-3)
+    resumed_generator = torch.Generator(device="cpu").manual_seed(999)
+    resumed_result = train_model(
+        resumed_model,
+        corpus,
+        TrainingConfig(steps=2, sequence_length=12, batch_size=2, seed=31, learning_rate=1e-3),
+        optimizer=resumed_optimizer,
+        resume_from=checkpoint,
+        generator=resumed_generator,
+    )
+    assert resumed_result.global_step == 4
+    assert all(
+        torch.equal(full_model.state_dict()[key], resumed_model.state_dict()[key])
+        for key in full_model.state_dict()
+    )
