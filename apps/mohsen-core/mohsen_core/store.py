@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import sqlite3
-import tempfile
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +13,12 @@ from typing import Any, Iterator
 from uuid import uuid4
 
 from .config import settings
+
+
+# Serialize SQLite lifecycle operations inside the Core process. In particular,
+# restore must not replace or rewrite the database while API requests or the
+# reminder scheduler hold connections to it.
+_DATABASE_LOCK = threading.RLock()
 
 
 def _database_path() -> Path:
@@ -31,15 +37,16 @@ def _connect(path: Path | None = None) -> sqlite3.Connection:
 
 @contextmanager
 def _db() -> Iterator[sqlite3.Connection]:
-    connection = _connect()
-    try:
-        yield connection
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+    with _DATABASE_LOCK:
+        connection = _connect()
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
 
 def _now() -> str:
@@ -341,28 +348,31 @@ def _backup_directory() -> Path:
 
 
 def create_backup() -> dict[str, Any]:
-    initialize()
-    backup_id = uuid4().hex
-    target = _backup_directory() / f"mohsen-{backup_id}.sqlite3"
-    source_db = sqlite3.connect(_database_path(), timeout=15)
-    target_db = sqlite3.connect(target)
-    try:
-        source_db.backup(target_db)
-        check = target_db.execute("PRAGMA integrity_check").fetchone()[0]
-        if check != "ok":
-            raise sqlite3.DatabaseError("Backup integrity check failed")
-    finally:
-        target_db.close()
-        source_db.close()
-    os.chmod(target, 0o600)
-    result = {
-        "id": backup_id,
-        "created_at": datetime.fromtimestamp(target.stat().st_mtime, timezone.utc).isoformat(),
-        "size_bytes": target.stat().st_size,
-    }
-    with _db() as db:
-        _write_event(db, "system.backup_created", "backup", backup_id, result)
-    return result
+    # Keep the snapshot and its audit event ordered with respect to writes and
+    # restores made by the API or reminder scheduler in this process.
+    with _DATABASE_LOCK:
+        initialize()
+        backup_id = uuid4().hex
+        target = _backup_directory() / f"mohsen-{backup_id}.sqlite3"
+        source_db = sqlite3.connect(_database_path(), timeout=15)
+        target_db = sqlite3.connect(target)
+        try:
+            source_db.backup(target_db)
+            check = target_db.execute("PRAGMA integrity_check").fetchone()[0]
+            if check != "ok":
+                raise sqlite3.DatabaseError("Backup integrity check failed")
+        finally:
+            target_db.close()
+            source_db.close()
+        os.chmod(target, 0o600)
+        result = {
+            "id": backup_id,
+            "created_at": datetime.fromtimestamp(target.stat().st_mtime, timezone.utc).isoformat(),
+            "size_bytes": target.stat().st_size,
+        }
+        with _db() as db:
+            _write_event(db, "system.backup_created", "backup", backup_id, result)
+        return result
 
 
 def list_backups() -> list[dict[str, Any]]:
@@ -387,41 +397,37 @@ def list_backups() -> list[dict[str, Any]]:
 def restore_backup(backup_id: str) -> bool:
     if not re.fullmatch(r"[0-9a-f]{32}", backup_id):
         return False
-    backup_path = _backup_directory() / f"mohsen-{backup_id}.sqlite3"
-    if not backup_path.is_file():
-        return False
 
-    source = sqlite3.connect(f"file:{backup_path}?mode=ro", uri=True)
-    temporary_path: Path | None = None
-    try:
-        integrity = source.execute("PRAGMA integrity_check").fetchone()[0]
-        if integrity != "ok":
+    # Do not swap the database file on disk: open SQLite connections and WAL
+    # sidecars can otherwise continue referencing the old database. The
+    # SQLite backup API restores into the existing database file instead.
+    with _DATABASE_LOCK:
+        backup_path = _backup_directory() / f"mohsen-{backup_id}.sqlite3"
+        if not backup_path.is_file():
             return False
-        with tempfile.NamedTemporaryFile(
-            prefix="mohsen-restore-", suffix=".sqlite3", dir=_database_path().parent,
-            delete=False,
-        ) as temporary:
-            temporary_path = Path(temporary.name)
-        os.chmod(temporary_path, 0o600)
-        target = sqlite3.connect(temporary_path)
-        try:
-            source.backup(target)
-        finally:
-            target.close()
-    finally:
-        source.close()
 
-    if temporary_path is None:
-        return False
-    try:
-        os.replace(temporary_path, _database_path())
-    finally:
-        if temporary_path.exists():
-            temporary_path.unlink()
-    initialize()
-    with _db() as db:
-        _write_event(db, "system.backup_restored", "backup", backup_id, {})
-    return True
+        source = sqlite3.connect(f"file:{backup_path}?mode=ro", uri=True, timeout=15)
+        target: sqlite3.Connection | None = None
+        try:
+            integrity = source.execute("PRAGMA integrity_check").fetchone()[0]
+            if integrity != "ok":
+                return False
+
+            target = sqlite3.connect(_database_path(), timeout=15)
+            target.execute("PRAGMA busy_timeout=15000")
+            source.backup(target, pages=128, sleep=0.05)
+            restored_integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
+            if restored_integrity != "ok":
+                raise sqlite3.DatabaseError("Restored database integrity check failed")
+        finally:
+            if target is not None:
+                target.close()
+            source.close()
+
+        initialize()
+        with _db() as db:
+            _write_event(db, "system.backup_restored", "backup", backup_id, {})
+        return True
 
 
 def resource_status(scheduler_active: bool) -> dict[str, Any]:
