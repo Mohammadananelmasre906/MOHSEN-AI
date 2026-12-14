@@ -105,3 +105,9 @@ def test_duplicate_text_is_never_split_across_train_and_validation():
     validation_texts = {record for record in validation}
     assert not training_texts.intersection(validation_texts)
     assert training.count(records[0]) + validation.count(records[0]) == 2
+
+
+
+def test_split_rejects_dataset_with_only_duplicate_records():
+    with pytest.raises(ValueError, match="unique records"):
+        split_records(["same text", "same text"], validation_fraction=0.5)
