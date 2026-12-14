@@ -93,6 +93,7 @@ def test_training_can_resume_model_and_optimizer_state(tmp_path):
         optimizer=resumed_optimizer, resume_from=checkpoint,
     )
     assert resumed_result.global_step == 4
+    assert resumed_result.rng_state_restored is False
 
 
 
@@ -160,7 +161,44 @@ def test_checkpoint_resume_restores_rng_for_exact_cpu_continuation(tmp_path):
         generator=resumed_generator,
     )
     assert resumed_result.global_step == 4
+    assert resumed_result.rng_state_restored is True
     assert all(
         torch.equal(full_model.state_dict()[key], resumed_model.state_dict()[key])
         for key in full_model.state_dict()
+    )
+
+
+
+def test_legacy_checkpoint_remains_loadable_without_rng_replay(tmp_path):
+    from mohsen_core.modeling.tokenizer import ByteTokenizer
+
+    config = ModelConfig(d_model=16, n_heads=2, n_layers=1, max_seq_len=16)
+    original = build_model(config, seed=52)
+    checkpoint = tmp_path / "legacy-v1.pt"
+    torch.save(
+        {
+            "format_version": 1,
+            "model_config": config.to_dict(),
+            "model_state": original.state_dict(),
+            "optimizer_state": None,
+            "step": 7,
+            "seed": 52,
+            "tokenizer": {
+                "kind": "utf8-byte",
+                "vocab_size": ByteTokenizer().vocab_size,
+            },
+        },
+        checkpoint,
+    )
+    restored = build_model(config, seed=100)
+    metadata = load_checkpoint(checkpoint, restored)
+    assert metadata == {
+        "step": 7,
+        "seed": 52,
+        "format_version": 1,
+        "rng_state_restored": False,
+    }
+    assert all(
+        torch.equal(original.state_dict()[key], restored.state_dict()[key])
+        for key in original.state_dict()
     )
