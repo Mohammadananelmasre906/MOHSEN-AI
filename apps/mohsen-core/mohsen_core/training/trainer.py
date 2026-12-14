@@ -277,18 +277,23 @@ def load_checkpoint(
         try:
             random.setstate(state["python"])
             torch.set_rng_state(state["torch_cpu"].cpu())
+            target_device = torch.device(map_location)
             saved_cuda_states = state.get("torch_cuda", [])
-            cuda_state_available = not saved_cuda_states
+            cuda_state_available = target_device.type != "cuda"
             if saved_cuda_states and torch.cuda.is_available():
                 if len(saved_cuda_states) != torch.cuda.device_count():
                     raise ValueError("checkpoint CUDA device count does not match this machine")
                 torch.cuda.set_rng_state_all([item.cpu() for item in saved_cuda_states])
                 cuda_state_available = True
+            elif target_device.type == "cuda":
+                cuda_state_available = False
+            # MPS-specific RNG state is not serialized by this checkpoint format.
+            mps_state_available = target_device.type != "mps"
             saved_batch_state = state.get("batch_generator")
             batch_state_available = saved_batch_state is not None and generator is not None
             if batch_state_available:
                 generator.set_state(saved_batch_state.cpu())
-            rng_state_restored = cuda_state_available and batch_state_available
+            rng_state_restored = cuda_state_available and mps_state_available and batch_state_available
         except (KeyError, TypeError, RuntimeError) as exc:
             raise ValueError("checkpoint RNG state is incompatible") from exc
 
