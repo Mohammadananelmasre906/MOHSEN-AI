@@ -7,12 +7,21 @@
 
 ## Install
 
-From the repository root:
+From the repository root, create the virtual environment:
 
     python -m venv .venv
-    .venv\Scripts\Activate.ps1
+
+### Windows (PowerShell)
+
+    .\\.venv\\Scripts\\Activate.ps1
     python -m pip install -e ".[core,admin,dev]"
     Copy-Item .env.example .env
+
+### Linux / macOS (Bash or Zsh)
+
+    source .venv/bin/activate
+    python -m pip install -e ".[core,admin,dev]"
+    cp .env.example .env
 
 Generate a strong random value for MOHSEN_API_TOKEN in .env. Keep .env private and never commit it. The Core stores personal data in the local SQLite file configured by MOHSEN_DATABASE_PATH; by default it uses the current user's home directory under .mohsen/data.
 
