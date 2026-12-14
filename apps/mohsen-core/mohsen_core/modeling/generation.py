@@ -56,7 +56,10 @@ def load_generation_checkpoint(
     state = payload.get("model_state")
     if not isinstance(state, dict):
         raise ValueError("checkpoint model weights are missing")
-    model = TinyDecoderLM(config)
+    # Constructing modules initializes random parameters; fork the CPU RNG so
+    # loading an inference checkpoint does not perturb the caller's RNG stream.
+    with torch.random.fork_rng(devices=[]):
+        model = TinyDecoderLM(config)
     try:
         model.load_state_dict(state, strict=True)
         selected_device = torch.device(device)
@@ -85,7 +88,12 @@ def sample_next_token(
     """Sample one byte/EOS token while excluding PAD and BOS from model output."""
     if logits.ndim != 1 or logits.numel() != ByteTokenizer().vocab_size:
         raise ValueError("logits must be a one-dimensional vector of 259 token scores")
-    if not math.isfinite(temperature) or temperature <= 0:
+    if (
+        not isinstance(temperature, (int, float))
+        or isinstance(temperature, bool)
+        or not math.isfinite(temperature)
+        or temperature <= 0
+    ):
         raise ValueError("temperature must be a finite number greater than zero")
     if top_k is not None and (
         not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= 257
