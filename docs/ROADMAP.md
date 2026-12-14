@@ -1,23 +1,29 @@
 # Roadmap
 
-## Beta 0.2 — Personal assistant foundation
+## Beta 0.3 — Personal assistant runtime
 - [x] Separate Core and Admin applications
 - [x] Authenticated Core API boundary
 - [x] Local SQLite persistence for tasks and notes
-- [x] Task create/list/complete/delete API
-- [x] Note create/list/search API
-- [x] Small explicit Arabic/English command router
-- [x] Arabic local Admin dashboard
-- [x] Tests for task, notes, command routing, and auth
-- [ ] Confirm GitHub Actions run and owner-machine installation
-- [ ] Background reminder scheduler and notification delivery
-- [ ] Admin authentication/session protection before any non-loopback use
+- [x] Task create/list/complete/cancel/delete API
+- [x] Note create/list/search/update/delete API
+- [x] Explicit Arabic/English command handling
+- [x] Additive SQLite schema migration for reminder and audit fields
+- [x] Background due-task scheduler with one-time reminder queue events
+- [x] Structured JSON application logs
+- [x] Audit events for task, note, reminder, backup, and restore operations
+- [x] Resource status endpoint (CPU count, disk space, database size, scheduler state)
+- [x] Local SQLite backup, integrity check, listing, and restore API
+- [x] Cancellable scheduler lifecycle and graceful application shutdown
+- [x] Tests for migration, reminders, cancellation, audit, resources, backup/restore, and bilingual commands
+- [ ] Owner-machine installation and smoke test on Windows
+- [ ] Desktop notification adapter (the current scheduler queues reminder events for Admin/API polling)
 
-## Milestone 1 — Runtime hardening
-- [ ] Task lifecycle, cancellation, audit events, and safe shutdown
-- [ ] Resource monitor and background job indicator
-- [ ] Database backup/restore and retention controls
-- [ ] Configuration validation and security review
+## Milestone 1 — Runtime and Admin hardening
+- [ ] Admin owner authentication/session protection before any non-loopback use
+- [ ] Token provisioning and rotation workflow
+- [ ] Resource monitor history and visible activity indicator in Admin
+- [ ] Backup retention policy and restore confirmation in Admin
+- [ ] Windows packaging and startup/shutdown verification
 
 ## Milestone 2 — Model research prototype
 - [ ] Tokenizer/data format decisions
@@ -54,5 +60,5 @@
 ## Milestone 7 — Release hardening
 - [ ] Security review
 - [ ] Performance benchmarks
-- [ ] Backup/restore tests
-- [ ] Windows and Linux packaging
+- [ ] Backup/restore tests on supported Windows and Linux versions
+- [ ] Reproducible release packaging

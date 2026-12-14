@@ -2,39 +2,43 @@
 
 This file is the durable handoff point for scheduled development runs.
 
-## Baseline — 2026-11-30
+## Core runtime implementation — 2026-12-01
 
-- Working branch: `develop`.
-- Baseline commit: `7cbebacb303a5767bb462bd9c186bfe7d7c03e0a`.
-- Latest GitHub Actions run for that commit: success.
-- Workflow: `tests`; run: [45212454388](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/45212454388).
-- The workflow completed dependency installation and `pytest` successfully.
-- Core/Admin remain distinct applications; Admin calls the original Core through its API.
-- The Core currently persists tasks and notes in local SQLite.
-- The Admin dashboard currently supports task create/complete/delete, note create/search, and supported assistant commands.
-- Free-form language generation is deliberately unavailable: no pretrained weights or trained independent language model are included.
-- The privacy-policy file remains intentionally empty.
+- Source branch: develop at commit 5eb519ffe2d54de6f454905b8d8d9de63cf229c4.
+- Work branch: automation/core-runtime.
+- No open pull requests or competing automation branches were present when this work began.
+- Added additive SQLite schema migration to version 2 while preserving existing task and note rows.
+- Added timezone-aware due-date validation and a cancellable background scheduler.
+- Due reminders are atomically queued once and exposed through the authenticated reminders API. This is not yet an operating-system desktop notification.
+- Added task cancellation and note update/delete endpoints.
+- Added structured JSON application logging and persistent audit events.
+- Added basic resource status (CPU count, free/total disk, database size, scheduler state).
+- Added local SQLite backup creation, integrity checks, backup listing, and restore.
+- Added tests for legacy migration, bilingual commands, task lifecycle, reminder scheduling/cancellation, audit, resource status, and backup/restore.
+- Updated Core and getting-started documentation and roadmap.
+- The privacy-policy file remains untouched and empty.
+- Free-form model generation remains disabled; no pretrained or trained model is included.
 
-## Current engineering risks and limitations
+- Implementation commit: 3e0a64e41ba841e7559652298568685dc9581025.
+- SQLite connection refinement: 9a48212057547622fe9caaa99d21168ee39f0b76.
 
-1. Task due dates are stored as text only; there is no scheduler or notification delivery yet.
-2. Admin's browser-facing endpoints do not yet have a login/session gate. Keep Admin bound to `127.0.0.1`; do not expose it to a LAN or public network.
-3. The Core API is bearer-token protected, but token provisioning and rotation need hardening.
-4. No backup/restore workflow or retention policy exists yet.
-5. Web research, controlled source retrieval, and remote compute are not implemented.
-6. The local machine is intended for lightweight use and management, not serious from-scratch LLM training.
+## Verification status
 
-## Next implementation order
+- Automated GitHub Actions: passed on the PR commit (run 46591350327) and the latest branch head (run 46591411819); dependency installation and the complete pytest suite succeeded.
+- Local owner-machine verification: not performed in this cloud run.
+- Do not call the Core beta release-ready until the PR workflow passes and the owner completes the Windows startup/API smoke test.
 
-1. Add Admin owner authentication/session protection and secure token provisioning.
-2. Implement persistent due-task scheduling, timezone-aware reminders, and cancellable background jobs.
-3. Add task/job audit events, resource monitoring, clean shutdown, and a visible activity indicator.
-4. Implement encrypted/verified database backup and restore with tests.
-5. Add a safe, source-cited web retrieval subsystem with SSRF protections and explicit external-data approvals.
-6. Build and test the random-initialized small Transformer prototype, tokenizer, checkpointing, and reproducible evaluation.
-7. Add owner-approved remote training/compute workers only after the local contracts and security model are tested.
+## Known limitations
 
-## Owner actions currently required
+1. Reminder events are queued for Admin/API polling; native desktop notifications are not implemented.
+2. Resource reporting is a basic capacity snapshot, not continuous CPU/RAM telemetry.
+3. Backups are local files with restrictive POSIX permissions where supported; encryption and retention controls are not implemented yet.
+4. Admin authentication/session protection remains a separate required milestone. Keep both services bound to 127.0.0.1.
+5. The Core token must be configured locally and must never be committed.
+6. No trained independent language model, web research, or remote compute is present.
 
-- None for the current local software milestones.
-- Later milestones may require the owner's explicit approval and credentials for any selected cloud/GPU provider, paid usage, or third-party search service. Never invent or commit such credentials.
+## Owner actions
+
+- No external account, secret, paid service, or hardware action is required for this Core milestone.
+- Before relying on reminders, run the documented Windows startup/API smoke test and verify that Admin polls the reminders endpoint.
+- Any future remote GPU, search provider, or cloud account integration requires explicit owner credentials and approval.

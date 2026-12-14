@@ -15,8 +15,14 @@ class Settings(BaseSettings):
         default=str(Path.home() / ".mohsen" / "data" / "mohsen.sqlite3"),
         validation_alias="MOHSEN_DATABASE_PATH",
     )
+    reminder_poll_seconds: float = Field(
+        default=2.0,
+        gt=0,
+        le=60,
+        validation_alias="MOHSEN_REMINDER_POLL_SECONDS",
+    )
     app_name: str = "MOHSEN CORE"
-    version: str = "0.2.0"
+    version: str = "0.3.0"
 
 
 settings = Settings()
