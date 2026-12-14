@@ -182,12 +182,12 @@ def split_records(
     validation_texts = set(unique_texts[:validation_count])
     training_records = [
         record
-        for index, record in enumerate(records)
+        for record in records
         if (record.text if isinstance(record, TextRecord) else record) not in validation_texts
     ]
     validation_records = [
         record
-        for index, record in enumerate(records)
+        for record in records
         if (record.text if isinstance(record, TextRecord) else record) in validation_texts
     ]
     return training_records, validation_records
