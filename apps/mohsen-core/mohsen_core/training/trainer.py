@@ -45,7 +45,7 @@ class TrainingResult:
     device: str
     validation_initial_loss: float | None = None
     validation_final_loss: float | None = None
-    rng_state_restored: bool = True
+    rng_state_restored: bool | None = None
 
 
 def _device(name: str) -> torch.device:
@@ -136,7 +136,7 @@ def train_model(
     model.to(device)
     optimizer = optimizer or torch.optim.AdamW(model.parameters(), lr=config.learning_rate)
     start_step = 0
-    rng_state_restored = True
+    rng_state_restored: bool | None = None
     if resume_from is not None:
         metadata = load_checkpoint(
             resume_from, model, optimizer=optimizer, map_location=device,
