@@ -1,10 +1,168 @@
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from urllib.parse import parse_qs
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 import httpx
 
 from .config import settings
+from .session import (
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    auth_is_configured,
+    clear_login_failures,
+    create_session,
+    login_is_rate_limited,
+    record_login_failure,
+    request_origin_is_same,
+    verify_password,
+    verify_session,
+)
 
-app = FastAPI(title="MOHSEN ADMIN", version="0.2.0")
+app = FastAPI(title="MOHSEN ADMIN", version="0.3.0")
+
+
+@app.middleware("http")
+async def require_admin_session(request: Request, call_next):
+    if request.url.path in {"/health", "/login"}:
+        response = await call_next(request)
+    else:
+        if not auth_is_configured():
+            if request.url.path == "/":
+                response = HTMLResponse(
+                    "MOHSEN Admin authentication is not configured. "
+                    "Set MOHSEN_ADMIN_PASSWORD and MOHSEN_ADMIN_SESSION_SECRET in .env.",
+                    status_code=503,
+                )
+            else:
+                response = JSONResponse(
+                    {"detail": "Admin authentication is not configured"},
+                    status_code=503,
+                )
+        else:
+            session = verify_session(request.cookies.get(SESSION_COOKIE_NAME))
+            if session is None:
+                if request.url.path == "/":
+                    response = RedirectResponse("/login", status_code=303)
+                else:
+                    response = JSONResponse(
+                        {"detail": "Admin login required"},
+                        status_code=401,
+                        headers={"WWW-Authenticate": "Cookie"},
+                    )
+            elif request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+                supplied_csrf = request.headers.get("x-csrf-token", "")
+                if not __import__("secrets").compare_digest(
+                    supplied_csrf, session["csrf"]
+                ):
+                    response = JSONResponse(
+                        {"detail": "Missing or invalid CSRF token"},
+                        status_code=403,
+                    )
+                else:
+                    request.state.admin_csrf = session["csrf"]
+                    response = await call_next(request)
+            else:
+                request.state.admin_csrf = session["csrf"]
+                response = await call_next(request)
+
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def _login_page(message: str = "") -> HTMLResponse:
+    return HTMLResponse(
+        """<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل الدخول · MOHSEN</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0b1220;color:#e5edf8}
+body{max-width:430px;margin:12vh auto;padding:20px}
+main{background:#121e30;border:1px solid #263750;border-radius:16px;padding:26px}
+h1{color:#8dd9ff;margin-top:0}p{color:#9aacc3}
+input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:9px;padding:12px;margin-top:12px}
+input{background:#0b1627;color:#e5edf8;border:1px solid #344862}
+button{background:#176b91;color:white;border:0;cursor:pointer}
+.error{color:#ffb6a9;min-height:1.5em}
+</style></head><body><main>
+<h1>MOHSEN · محسن</h1><p>لوحة الإدارة المحلية — سجّل الدخول للمتابعة.</p>
+<form method="post" action="/login">
+<label for="password">كلمة مرور الإدارة</label>
+<input id="password" name="password" type="password" autocomplete="current-password"
+required minlength="16" autofocus>
+<button type="submit">تسجيل الدخول</button>
+</form><p class="error">__LOGIN_MESSAGE__</p>
+</main></body></html>""".replace("__LOGIN_MESSAGE__", message),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page():
+    if not auth_is_configured():
+        return HTMLResponse(
+            "Set a unique MOHSEN_ADMIN_PASSWORD (at least 16 characters) and "
+            "MOHSEN_ADMIN_SESSION_SECRET (at least 32 characters) in .env.",
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
+    return _login_page()
+
+
+@app.post("/login")
+async def login(request: Request):
+    if not auth_is_configured():
+        return JSONResponse(
+            {"detail": "Admin authentication is not configured"},
+            status_code=503,
+        )
+    if not request_origin_is_same(request):
+        return JSONResponse({"detail": "Cross-origin login rejected"}, status_code=403)
+
+    client_key = request.client.host if request.client else "unknown"
+    if login_is_rate_limited(client_key):
+        return _login_page("محاولات كثيرة. انتظر عشر دقائق ثم حاول مجددًا.")
+
+    try:
+        form = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        form = {}
+    password = form.get("password", [""])[0]
+    if not verify_password(password):
+        record_login_failure(client_key)
+        return _login_page("كلمة المرور غير صحيحة.")  # do not reveal which check failed
+
+    clear_login_failures(client_key)
+    cookie_value, _ = create_session()
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=cookie_value,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=False,  # local loopback HTTP; keep the service bound to 127.0.0.1
+        samesite="strict",
+        path="/",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.post("/logout")
+async def logout():
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=False,
+        samesite="strict",
+    )
+    return response
 
 
 async def core_request(method: str, endpoint: str, payload: dict | None = None):
@@ -33,9 +191,10 @@ async def health():
 
 
 @app.get("/", response_class=HTMLResponse)
-async def dashboard():
-    return """<!doctype html>
+async def dashboard(request: Request):
+    page = """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf-token" content="__MOHSEN_CSRF_TOKEN__">
 <title>MOHSEN ADMIN</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#0b1220;color:#e5edf8}
 *{box-sizing:border-box}body{max-width:1050px;margin:4vh auto;padding:18px}
@@ -49,7 +208,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d9ed}
 @media(max-width:700px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>MOHSEN · محسن</h1><p class="muted">لوحة التحكم المحلية للمساعد الشخصي</p>
-<p><span class="dot"></span><span id="state">جارٍ الاتصال بالنواة…</span></p><button onclick="refreshAll()">تحديث البيانات</button></header>
+<p><span class="dot"></span><span id="state">جارٍ الاتصال بالنواة…</span></p>
+<button onclick="refreshAll()">تحديث البيانات</button> <button onclick="logout()">تسجيل الخروج</button></header>
 <div class="grid">
 <section class="panel"><h2>إضافة مهمة</h2><input id="taskTitle" placeholder="اكتب المهمة"><input id="taskDue" placeholder="موعد اختياري بصيغة ISO أو نص واضح"><button onclick="addTask()">حفظ المهمة</button><div id="taskMsg" class="muted"></div></section>
 <section class="panel"><h2>حفظ ملاحظة</h2><input id="noteTitle" placeholder="عنوان الملاحظة"><textarea id="noteBody" placeholder="محتوى الملاحظة"></textarea><button onclick="addNote()">حفظ الملاحظة</button><div id="noteMsg" class="muted"></div></section>
@@ -59,7 +219,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d9ed}
 <section class="panel"><h2>تحدث مع محسن</h2><textarea id="assistantInput" placeholder="مثال: أضف مهمة: مراجعة المحاضرة"></textarea><button onclick="sendMessage()">إرسال</button><pre id="assistantReply"></pre></section>
 <section class="panel"><h2>حالة النظام</h2><pre id="status">…</pre><p class="muted">هذه نسخة مساعد شخصي تجريبية. الأوامر المحددة تعمل محليًا؛ توليد اللغة الحرة ينتظر بناء النموذج وتدريبه.</p></section>
 <script>
-async function api(path,method='GET',body=null){const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):null});const d=await r.json();if(!r.ok)throw new Error(d.detail||d.reply||'Request failed');return d}
+const csrfToken=document.querySelector('meta[name="csrf-token"]').content;
+async function api(path,method='GET',body=null){const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:body?JSON.stringify(body):null});const d=await r.json();if(!r.ok)throw new Error(d.detail||d.reply||'Request failed');return d}
+async function logout(){await fetch('/logout',{method:'POST',headers:{'X-CSRF-Token':csrfToken}});window.location.assign('/login')}
 function showError(id,e){document.getElementById(id).textContent=e.message}
 async function refreshAll(){await Promise.all([loadStatus(),loadTasks(),loadNotes()])}
 async function loadStatus(){try{const d=await api('/api/core/status');document.getElementById('status').textContent=JSON.stringify(d,null,2);document.getElementById('state').textContent=d.core==='online'?'النواة متصلة':'النواة غير متاحة'}catch(e){showError('status',e);document.getElementById('state').textContent='تعذر الاتصال'}}
@@ -70,6 +232,10 @@ async function loadNotes(){try{const q=document.getElementById('noteQuery').valu
 async function sendMessage(){try{const message=document.getElementById('assistantInput').value.trim();if(!message)throw new Error('اكتب رسالة أولاً');const d=await api('/api/assistant/message','POST',{message});document.getElementById('assistantReply').textContent=d.reply+'\n'+JSON.stringify(d.data||{},null,2)}catch(e){document.getElementById('assistantReply').textContent=e.message}}
 refreshAll();setInterval(loadStatus,15000);
 </script></body></html>"""
+    return HTMLResponse(
+        page.replace("__MOHSEN_CSRF_TOKEN__", request.state.admin_csrf),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/core/status")
