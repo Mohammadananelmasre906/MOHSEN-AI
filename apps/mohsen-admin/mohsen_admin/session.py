@@ -36,7 +36,9 @@ def auth_is_configured() -> bool:
 
 def verify_password(candidate: str) -> bool:
     expected = settings.admin_password.get_secret_value()
-    return auth_is_configured() and secrets.compare_digest(candidate, expected)
+    return auth_is_configured() and secrets.compare_digest(
+        candidate.encode("utf-8"), expected.encode("utf-8")
+    )
 
 
 def _b64encode(value: bytes) -> str:
@@ -73,6 +75,8 @@ def verify_session(cookie_value: str | None, now: int | None = None) -> dict[str
         if not hmac.compare_digest(_b64decode(supplied_signature), expected_signature):
             return None
         payload = json.loads(_b64decode(encoded))
+        if not isinstance(payload, dict):
+            return None
         expires_at = payload.get("expires_at")
         csrf_token = payload.get("csrf")
         current_time = int(time.time()) if now is None else now
@@ -93,7 +97,10 @@ def request_origin_is_same(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return True
-    parsed = urlsplit(origin)
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
     host = request.headers.get("host", "")
     return parsed.scheme == "http" and parsed.netloc.lower() == host.lower()
 
