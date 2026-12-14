@@ -98,14 +98,35 @@ def evaluate_loss(
 ) -> float:
     tokenizer = tokenizer or ByteTokenizer()
     tokens = _token_stream(records, tokenizer)
-    inputs, targets = _fixed_batch(tokens, batch_size, sequence_length)
+    max_start = tokens.numel() - sequence_length - 1
+    if max_start < 0:
+        raise ValueError("tokenized corpus must exceed sequence_length by at least one")
+    # Sample deterministic windows across the whole record stream instead of
+    # evaluating only the first one or two minibatches.
+    window_count = min(16, max(batch_size, batch_size * 4), max_start + 1)
+    starts = torch.linspace(0, max_start, steps=window_count).round().long().unique()
     selected_device = torch.device(device)
+    weighted_loss = 0.0
+    evaluated_tokens = 0
     model.eval()
     with torch.no_grad():
-        _, loss = model(inputs.to(selected_device), targets.to(selected_device))
-    if loss is None:
-        raise RuntimeError("model did not return a loss")
-    return float(loss.item())
+        for batch_starts in starts.split(batch_size):
+            inputs = torch.stack([
+                tokens[int(start):int(start) + sequence_length] for start in batch_starts
+            ]).to(selected_device)
+            targets = torch.stack([
+                tokens[int(start) + 1:int(start) + sequence_length + 1]
+                for start in batch_starts
+            ]).to(selected_device)
+            _, loss = model(inputs, targets)
+            if loss is None:
+                raise RuntimeError("model did not return a loss")
+            token_count = inputs.numel()
+            weighted_loss += float(loss.item()) * token_count
+            evaluated_tokens += token_count
+    if not evaluated_tokens:
+        raise RuntimeError("evaluation did not select any tokens")
+    return weighted_loss / evaluated_tokens
 
 
 def train_model(
