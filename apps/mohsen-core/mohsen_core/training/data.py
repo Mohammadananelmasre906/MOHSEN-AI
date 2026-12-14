@@ -161,10 +161,33 @@ def split_records(
             validation_record = validation_text
         return [training_record], [validation_record]
 
-    indices = list(range(len(records)))
-    random.Random(seed).shuffle(indices)
-    validation_count = max(1, min(len(records) - 1, int(round(len(records) * validation_fraction))))
-    validation_indices = set(indices[:validation_count])
-    training_records = [record for index, record in enumerate(records) if index not in validation_indices]
-    validation_records = [record for index, record in enumerate(records) if index in validation_indices]
+    indices_by_text: dict[str, list[int]] = {}
+    for index, record in enumerate(records):
+        text = record.text if isinstance(record, TextRecord) else record
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("dataset records must contain non-empty text")
+        indices_by_text.setdefault(text, []).append(index)
+    unique_texts = list(indices_by_text)
+    if len(unique_texts) < 2:
+        raise ValueError("dataset needs at least two unique records to avoid validation leakage")
+
+    random.Random(seed).shuffle(unique_texts)
+    validation_count = max(
+        1,
+        min(
+            len(unique_texts) - 1,
+            int(round(len(unique_texts) * validation_fraction)),
+        ),
+    )
+    validation_texts = set(unique_texts[:validation_count])
+    training_records = [
+        record
+        for index, record in enumerate(records)
+        if (record.text if isinstance(record, TextRecord) else record) not in validation_texts
+    ]
+    validation_records = [
+        record
+        for index, record in enumerate(records)
+        if (record.text if isinstance(record, TextRecord) else record) in validation_texts
+    ]
     return training_records, validation_records
