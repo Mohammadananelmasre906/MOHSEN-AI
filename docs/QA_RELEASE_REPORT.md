@@ -29,6 +29,11 @@ The owner should enable GitHub's private/noreply commit email for future command
 - [Pull-request workflow run 49385419244](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385419244): passed; pytest reported **34 passed**, with one non-fatal Starlette/httpx deprecation warning.
 - [Push workflow run 49385402575](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49385402575): passed; this branch-only run reported 18 passed. The pull-request run above tested the change against the then-current develop base.
 
+### Model Lab evaluation PR validation
+
+- [Push workflow 49387852305](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49387852305) and [pull-request workflow 49387862401](https://github.com/Mohammadananelmasre906/MOHSEN-AI/actions/runs/49387862401) both passed with **44 tests passed** after installing CPU-only PyTorch.
+- The tests include held-out split determinism, duplicate-text grouping, legacy checkpoint compatibility, and exact CPU dropout continuation after saving and resuming a checkpoint.
+
 ### Previous full QA matrix (pre-Model-Lab-evaluation baseline)
 
 On QA branch head `8701710bdeb5d0a9bcc0014115b879719f8c2237`:
